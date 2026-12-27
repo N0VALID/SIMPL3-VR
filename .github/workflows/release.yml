@@ -1,0 +1,29 @@
+name: Publish signed APK
+on:
+  push:
+    branches: [main]
+    paths: ['dist/SIMPL3-VR-v*.apk']
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Publish new versions
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          for apk in $(ls dist/SIMPL3-VR-v*.apk | sort -V); do
+            tag=${apk#dist/SIMPL3-VR-}
+            tag=${tag%.apk}
+            [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 1
+            if gh release view "$tag" >/dev/null 2>&1; then continue; fi
+            sha256sum -c "dist/$tag.sha256"
+            target="$GITHUB_SHA"
+            if [[ "$tag" == v0.1.0 ]]; then target=cd5e5bdfeede8b80d918ab3b872c487553d3a8e5; fi
+            gh release create "$tag" "$apk" --target "$target" --title "SIMPL3 VR $tag" --notes-file "dist/$tag.md"
+          done
