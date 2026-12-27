@@ -22,7 +22,7 @@ final class Browser extends LinearLayout {
     final LinearLayout start;
     boolean prompting,closed;
     Browser(Main a){
-        super(a);host=a;setOrientation(VERTICAL);setBackgroundColor(Main.BG);
+        super(a);host=a;setOrientation(VERTICAL);setBackgroundColor(a.BG);
         setPadding(a.dp(6),a.dp(4),a.dp(6),0);
         web=new WebView(a);
         WebSettings s=web.getSettings();agent=s.getUserAgentString();
@@ -43,8 +43,8 @@ final class Browser extends LinearLayout {
         address=new EditText(a);address.setSingleLine();address.setHint("Search or enter website");
         address.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_URI);
         address.setImeOptions(EditorInfo.IME_ACTION_GO);address.setSelectAllOnFocus(true);
-        address.setTextSize(15);address.setTextColor(Main.WHITE);address.setHintTextColor(Main.DIM);
-        address.setBackground(a.shape(Main.PANEL,12));address.setPadding(a.dp(12),0,a.dp(8),0);
+        address.setTextSize(15);address.setTextColor(a.WHITE);address.setHintTextColor(a.DIM);
+        address.setBackground(a.shape(a.PANEL,12));address.setPadding(a.dp(12),0,a.dp(8),0);
         address.setOnEditorActionListener((v,id,e)->{go();return true;});
         address.setOnFocusChangeListener((v,focused)->{if(!focused)showUrl(web.getUrl());});
         a.add(bar,address,0,46,1);
@@ -54,9 +54,9 @@ final class Browser extends LinearLayout {
         progress=new ProgressBar(a,null,android.R.attr.progressBarStyleHorizontal);
         progress.setVisibility(INVISIBLE);addView(progress,-1,a.dp(3));
         start=a.row(true);
-        a.add(start,a.label("SIMPL3   /   WEB",24,Main.MINT),-1,54,0);
-        a.add(start,a.label("Search with DuckDuckGo or enter an HTTPS address above.",15,Main.DIM),-1,-2,0);
-        a.add(start,a.button("Join our Discord",true,()->open(DISCORD)),-1,52,0);
+        a.add(start,a.label("SIMPL3   /   WEB",24,a.ACCENT),-1,54,0);
+        a.add(start,a.label("Search with DuckDuckGo or enter an HTTPS address above.",15,a.DIM),-1,-2,0);
+        a.add(start,a.button("Join our Discord",true,host::discord),-1,52,0);
         a.add(start,a.button("SIMPL3 VR releases",false,()->open(RELEASES)),-1,52,0);
         ScrollView landing=new ScrollView(a);landing.addView(start);
         landing.setPadding(a.dp(20),a.dp(12),a.dp(20),0);
@@ -103,11 +103,11 @@ final class Browser extends LinearLayout {
     void menu(){
         new AlertDialog.Builder(host).setTitle("Browser")
           .setItems(new String[]{"Reload",desktop()?"Use mobile view":"Use desktop view",
-              host.full()?"Exit fullscreen":"Fullscreen","Join our Discord","SIMPL3 VR releases"},(d,i)->{
+              host.modeName(),"Join our Discord","SIMPL3 VR releases"},(d,i)->{
             if(i==0)web.reload();
             if(i==1){host.prefs.edit().putBoolean("desktop",!desktop()).apply();applyMode();web.reload();}
             if(i==2)host.toggleFull();
-            if(i==3)open(DISCORD);
+            if(i==3)host.discord();
             if(i==4)open(RELEASES);
           }).show();
     }

@@ -4,3 +4,5 @@
 *.idsig
 build/
 local.properties
+.gradle/
+.kotlin/

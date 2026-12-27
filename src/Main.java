@@ -13,7 +13,57 @@ import android.widget.*;
 import java.util.*;
 
 public class Main extends Activity {
-    static final int BG=0xff090e1b, PANEL=0xff151e31, MINT=0xff68f4cf, WHITE=0xffeef5ff, DIM=0xffa7b7d3;
+    static final String[] THEMES={"Mono","Mint","Violet","Ember"};
+    // Background, card, accent, primary text, secondary text, backdrop, hero.
+    static final int[][] COLORS={
+        {0xff000000,0xff202020,0xffeeeeee,0xfffafafa,0xffbcbcbc,0xff0b0b0b,0xff383838},
+        {0xff090e1b,0xff151e31,0xff68f4cf,0xffeef5ff,0xffa7b7d3,0xff132641,0xff163948},
+        {0xff0e0917,0xff221932,0xffd1adff,0xfffaf6ff,0xffc7b7d9,0xff241539,0xff442960},
+        {0xff110a08,0xff2a1b18,0xffffac78,0xfffff6ef,0xffdbbcb0,0xff27130d,0xff52271d}
+    };
+    int theme, BG, PANEL, ACCENT, WHITE, DIM, backdrop,heroColor;
+    boolean switching;
+    void loadTheme(){
+        theme=prefs.getInt("theme",0);
+        if(theme<0||theme>=COLORS.length)theme=0;
+        int[] p=COLORS[theme];
+        BG=p[0];PANEL=p[1];ACCENT=p[2];WHITE=p[3];DIM=p[4];backdrop=p[5];heroColor=p[6];
+        setTheme(getResources().getIdentifier(THEMES[theme],"style",getPackageName()));
+    }
+    void themePicker(LinearLayout box){
+        add(box,label("COLOR THEME",13,ACCENT),-1,26,0);
+        for(int j=0;j<4;j+=2){
+            LinearLayout line=row(false);
+            for(int i=j;i<j+2;i++){
+                final int index=i;
+                int[] colors=COLORS[i];
+                boolean selected=index==theme;
+                TextView swatch=label((selected?"✓  ":"●  ")+THEMES[i],16,colors[2]);
+                swatch.setGravity(Gravity.CENTER);
+                swatch.setSelected(selected);
+                GradientDrawable card=new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
+                    new int[]{colors[1],colors[6]});
+                card.setCornerRadius(dp(14));
+                if(selected)card.setStroke(dp(2),colors[2]);
+                swatch.setBackground(card);
+                swatch.setOnClickListener(v->{
+                    if(selected||switching)return;
+                    if(copying||receiving){toast("Finish the transfer before switching themes.");return;}
+                    prefs.edit().putInt("theme",index).apply();
+                    switching=true;
+                    recreate();
+                });
+                add(line,swatch,0,52,1);
+            }
+            box.addView(line);
+        }
+    }
+    protected void onSaveInstanceState(Bundle out){
+        super.onSaveInstanceState(out);
+        out.putBoolean("themeSwitch",switching);
+        out.putInt("section",section);
+        out.putString("query",search.getText().toString());
+    }
     static final String VR="com.oculus.intent.category.VR";
     SharedPreferences prefs;
     LinearLayout root,tabs,body;
@@ -59,21 +109,22 @@ public class Main extends Activity {
     TextView button(String s,boolean active,Runnable action){
         TextView b=label(s,15,active?BG:WHITE);
         b.setGravity(Gravity.CENTER); b.setPadding(dp(13),0,dp(13),0);
-        b.setBackground(new RippleDrawable(android.content.res.ColorStateList.valueOf(0x5535ebcd),
-                shape(active?MINT:PANEL,14),null));
-        b.setOnClickListener(v->action.run()); return b;
+        b.setBackground(new RippleDrawable(android.content.res.ColorStateList.valueOf((ACCENT&0xffffff)|0x55000000),
+                shape(active?ACCENT:PANEL,14),null));
+        react(b);b.setOnClickListener(v->action.run()); return b;
     }
     public void onCreate(Bundle state){
-        super.onCreate(state);
         prefs=getSharedPreferences("library",0);
+        loadTheme();
+        super.onCreate(state);
         sort=prefs.getInt("sort",0);
         getWindow().setStatusBarColor(BG); getWindow().setNavigationBarColor(BG);
         downloads=new Downloads(this);stage=new FrameLayout(this);
-        root=row(true); root.setBackground(new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{0xff132641,BG,0xff10172a}));
+        root=row(true); root.setBackground(new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{backdrop,BG,BG}));
         root.setPadding(dp(14),dp(10),dp(14),dp(8));
         stage.addView(root); setContentView(stage);
         LinearLayout header=row(false);
-        TextView home=label("SIMPL3 VR",21,MINT);
+        TextView home=label("SIMPL3 VR",21,ACCENT);
         home.setOnClickListener(v->{search.setText("");select(0);});
         add(header,home,-2,50,0);
         search=new EditText(this);
@@ -81,25 +132,24 @@ public class Main extends Activity {
         search.setSingleLine(); search.setTextSize(16); search.setBackground(shape(PANEL,16));
         search.setPadding(dp(16),0,dp(12),0);
         add(header,search,0,50,1);
-        add(header,button("Browser",false,()->browse(null)),-2,50,0);
-        add(header,button("Settings",false,this::settings),-2,50,0);
+        TextView more=button("Menu  ☰",false,this::menu);
+        add(header,more,-2,50,0);
         add(root,header,-1,-2,0);
+        LinearLayout nav=row(false);
         tabs=row(false);
-        HorizontalScrollView strip=new HorizontalScrollView(this); strip.addView(tabs);
-        strip.setHorizontalScrollBarEnabled(false); add(root,strip,-1,-2,0);
-        LinearLayout sub=row(false);
-        status=label("Finding apps…",14,DIM); add(sub,status,0,46,1);
-        order=button(sorts[sort]+"  ↓",false,()->{
-            sort=(sort+1)%3; prefs.edit().putInt("sort",sort).apply();
-            order.setText(sorts[sort]+"  ↓"); render();
+        HorizontalScrollView strip=new HorizontalScrollView(this);strip.addView(tabs);
+        strip.setHorizontalScrollBarEnabled(false);
+        add(nav,strip,0,-2,1);
+        status=label("",13,DIM);
+        add(nav,status,-2,44,0);
+        order=button(sorts[sort]+" ↓",false,()->{
+            sort=(sort+1)%3;prefs.edit().putInt("sort",sort).apply();
+            order.setText(sorts[sort]+" ↓"); render();appear(body,7);
         });
-        add(sub,order,-2,46,0);
-        fullscreen=button("Fullscreen",false,this::toggleFull);
-        add(sub,fullscreen,-2,46,0);
-        stage.post(this::applyFull);
-        add(sub,button("Files",false,()->select(5)),-2,46,0);
-        add(sub,button("Refresh",false,this::refresh),-2,46,0);
-        add(root,sub,-1,-2,0);
+        order.setBackground(null);order.setTextColor(DIM);
+        add(nav,order,-2,46,0);
+        add(root,nav,-1,-2,0);
+        View divider=new View(this);divider.setBackgroundColor(PANEL);add(root,divider,-1,1,0);
         scroll=new ScrollView(this); body=row(true); scroll.addView(body);
         add(root,scroll,-1,0,1);
         search.addTextChangedListener(new TextWatcher(){
@@ -108,8 +158,12 @@ public class Main extends Activity {
             public void onTextChanged(CharSequence s,int a,int b,int c){}
         });
         root.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->{if(r-l!=or-ol)render();});
-        select(0);
-        if(state==null && prefs.getBoolean("intro",true)) Intro.show(stage);
+        select(state==null?0:state.getInt("section",0));
+        if(state!=null){
+            search.setText(state.getString("query",""));
+            if(state.getBoolean("themeSwitch"))settings();
+        }
+        if(state==null && !getIntent().getBooleanExtra("transition",false) && prefs.getBoolean("intro",true)) Intro.show(stage);
     }
     protected void onResume(){
         super.onResume(); if(browser!=null)browser.web.onResume(); refresh();
@@ -149,12 +203,20 @@ public class Main extends Activity {
         search.setHint(index==5?"Search saved files":"Search library");
         if(changed)search.setText("");
         tabs.removeAllViews();
-        for(int i=0;i<sections.length;i++){
+        for(int i=0;i<5;i++){
             final int n=i;
-            add(tabs,button(sections[i],section==i,()->select(n)),-2,48,0);
+            TextView tab=button(sections[i],false,()->select(n));
+            tab.setTextColor(section==i?ACCENT:DIM);
+            tab.setSelected(section==i);
+            tab.setBackground(section==i?shape(PANEL,14):null);
+            add(tabs,tab,-2,46,0);
         }
-        add(tabs,button("Join our Discord",false,()->browse(Browser.DISCORD)),-2,48,0);
-        render();
+        if(section==5){
+            tabs.removeAllViews();
+            add(tabs,button("‹  Library",false,()->select(0)),-2,46,0);
+            add(tabs,label("Download Storage",16,WHITE),-2,46,0);
+        }
+        render();appear(body,10);
     }
     void render(){
         body.removeAllViews(); scroll.scrollTo(0,0);
@@ -173,8 +235,8 @@ public class Main extends Activity {
             }
             return (sort==1?-1:1)*a.name.compareToIgnoreCase(b.name);
         });
-        status.setText(sections[section]+"   /   "+shown.size());
-        order.setVisibility(section==4?View.GONE:View.VISIBLE);
+        status.setText(String.valueOf(shown.size()));
+
         if(shown.isEmpty()){
             String hint=!q.isEmpty()?"No matches. Try another title.":section==3?"Tap ☆ on a title to save it here.":section==4?"Apps you open here will appear in Recent.":"No titles here. Open a title to change its category.";
             add(body,label(hint,16,DIM),-1,-2,0); return;
@@ -186,7 +248,7 @@ public class Main extends Activity {
             for(int j=i;j<i+cols;j++){
                 if(j>=shown.size()){add(line,new Space(this),0,1,1);continue;}
                 Entry e=shown.get(j);
-                LinearLayout tile=row(false); tile.setBackground(new RippleDrawable(android.content.res.ColorStateList.valueOf(0x4468f4cf),shape(PANEL,18),null));
+                LinearLayout tile=row(false); tile.setBackground(new RippleDrawable(android.content.res.ColorStateList.valueOf((ACCENT&0xffffff)|0x44000000),shape(PANEL,18),null));
                 tile.setPadding(dp(8),0,0,0);
                 ImageView icon=new ImageView(this); icon.setImageDrawable(e.icon);
                 int size=compact?36:54; add(tile,icon,size,size,0);
@@ -195,17 +257,28 @@ public class Main extends Activity {
                 copy.addView(name);
                 if(!compact)copy.addView(label(e.game()?"Game":"App",12,DIM));
                 add(tile,copy,0,-2,1);
-                TextView star=label(e.star()?"★":"☆",25,e.star()?MINT:DIM); star.setGravity(Gravity.CENTER);
+                TextView star=label(e.star()?"★":"☆",25,e.star()?ACCENT:DIM); star.setGravity(Gravity.CENTER);
                 star.setContentDescription((e.star()?"Unfavorite ":"Favorite ")+e.name);
-                star.setOnClickListener(v->{prefs.edit().putBoolean("fav:"+e.id,!e.star()).apply(); render();});
+                star.setOnClickListener(v->{
+                    prefs.edit().putBoolean("fav:"+e.id,!e.star()).apply();
+                    if(section==3){render();appear(body,5);return;}
+                    star.setText(e.star()?"★":"☆");star.setTextColor(e.star()?ACCENT:DIM);
+                    star.setContentDescription((e.star()?"Unfavorite ":"Favorite ")+e.name);
+                    if(motion()){
+                        star.setScaleX(.65f);star.setScaleY(.65f);
+                        star.animate().scaleX(1).scaleY(1).setDuration(235)
+                            .setInterpolator(new android.view.animation.OvershootInterpolator()).start();
+                    }
+                });
                 add(tile,star,48,52,0);
-                tile.setOnClickListener(v->{if(prefs.getBoolean("quick",false))launch(e);else details(e);});
+                react(tile);tile.setOnClickListener(v->{if(prefs.getBoolean("quick",false))launch(e);else details(e);});
                 tile.setOnLongClickListener(v->{details(e);return true;});
                 add(line,tile,0,compact?72:100,1);
             }
         }
     }
     void launch(Entry e){
+        if(e.id.equals("com.android.settings")){systemSettings();return;}
         try{
             startActivity(e.intent);
             prefs.edit().putLong("last:"+e.id,System.currentTimeMillis()).putInt("count:"+e.id,prefs.getInt("count:"+e.id,0)+1).apply();
@@ -236,8 +309,8 @@ public class Main extends Activity {
         LinearLayout box=row(true);box.setPadding(dp(20),dp(16),dp(20),dp(20));
         page.addView(box);stage.addView(page);
         LinearLayout nav=row(false);
-        add(nav,button("‹  Back",false,this::closePage),-2,48,0);
-        add(nav,label("    "+title,17,MINT),0,-2,1);
+        add(nav,button("‹  Back",false,()->{closePage();appear(root,6);}),-2,48,0);
+        add(nav,label("    "+title,17,ACCENT),0,-2,1);
         add(box,nav,-1,-2,0);
         if(!prefs.getBoolean("still",false)){
             page.setTranslationY(dp(16));page.setAlpha(0);
@@ -248,8 +321,8 @@ public class Main extends Activity {
     LinearLayout banner(){
         LinearLayout hero=row(false);
         GradientDrawable bg=new GradientDrawable(GradientDrawable.Orientation.TL_BR,
-            new int[]{0xff253964,0xff163948,0xff112336});
-        bg.setCornerRadius(dp(23));bg.setStroke(dp(1),0xff365673);
+            new int[]{heroColor,PANEL,backdrop});
+        bg.setCornerRadius(dp(23));bg.setStroke(dp(1),(ACCENT&0xffffff)|0x44000000);
         hero.setBackground(bg);hero.setPadding(dp(14),dp(18),dp(14),dp(18));
         return hero;
     }
@@ -269,7 +342,7 @@ public class Main extends Activity {
             CharSequence desc=pkg.applicationInfo.loadDescription(getPackageManager());
             if(desc!=null)bio=desc.toString().trim();
         }catch(Exception ignored){}
-        add(copy,label((e.intent.hasCategory(VR)?"VR":"Installed")+version,14,MINT),-1,-2,0);
+        add(copy,label((e.intent.hasCategory(VR)?"VR":"Installed")+version,14,ACCENT),-1,-2,0);
         add(hero,copy,0,-2,1);add(box,hero,-1,-2,0);
         LinearLayout actions=row(false);
         add(actions,button("▶  Launch",true,()->launch(e)),0,55,1);
@@ -277,7 +350,7 @@ public class Main extends Activity {
             prefs.edit().putBoolean("fav:"+e.id,!e.star()).apply();render();details(e);
         }),0,55,1);
         add(box,actions,-1,-2,0);
-        add(box,label("ABOUT",13,MINT),-1,28,0);
+        add(box,label("ABOUT",13,ACCENT),-1,28,0);
         add(box,label(bio.isEmpty()?"This app didn't include a description. Search the Meta Store for its listing.":bio,16,WHITE),-1,-2,0);
         add(box,button("Search Meta Store  ↗",false,()->{
             Uri uri=Uri.parse("https://www.meta.com/experiences/search/").buildUpon().appendQueryParameter("q",e.original).build();
@@ -306,13 +379,12 @@ public class Main extends Activity {
           }).setNegativeButton("Cancel",null).show();
     }
     void settings(){
-        LinearLayout box=panel("SETTINGS    /    v0.3.0");
-        add(box,button("Join our Discord",true,()->browse(Browser.DISCORD)),-1,52,0);
-        TextView mode=button(full()?"Exit fullscreen":"Fullscreen",false,()->{toggleFull();settings();});
-        add(box,mode,-1,52,0);
+        LinearLayout box=panel("SETTINGS    /    v0.4.0");
+        themePicker(box);
+        add(box,button(modeName(),false,this::toggleFull),-1,50,0);
         String[] keys={"compact","intro","updates","quick","still"};
         String[] labels={"Compact library cards","Play startup intro","Check GitHub on opening",
-            "Quick launch   •   Hold a card for details","Reduce panel motion"};
+            "Quick launch   •   Hold a card for details","Reduce motion"};
         for(int i=0;i<keys.length;i++){
             String key=keys[i]; Switch toggle=new Switch(this);
             toggle.setText(labels[i]);toggle.setTextSize(16);toggle.setTextColor(WHITE);
@@ -362,7 +434,7 @@ public class Main extends Activity {
     }
     void files(String q){
         int token=++filesToken;
-        status.setText(copying?"Copying…":"Download Storage");
+        status.setText(copying?"Copying…":"");
         LinearLayout hero=banner();
         add(hero,label("Keep a local copy in Downloads/SIMPL3 VR. Restore creates another copy in Downloads.",15,WHITE),0,-2,1);
         add(hero,button("+  Save file",true,this::pick),-2,52,0);
@@ -394,31 +466,87 @@ public class Main extends Activity {
     }
     void toast(String msg){Toast.makeText(this,msg,Toast.LENGTH_LONG).show();}
     Browser browser;
-    TextView fullscreen;
     boolean receiving;
-    boolean full(){return prefs.getBoolean("fullscreen",false);}
-    void toggleFull(){prefs.edit().putBoolean("fullscreen",!full()).apply();applyFull();}
-    void applyFull(){
-        fullscreen.setText(full()?"Exit fullscreen":"Fullscreen");
-        if(Build.VERSION.SDK_INT>=30){
-            WindowInsetsController controller=getWindow().getInsetsController();
-            if(controller!=null){
-                controller.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
-                if(full())controller.hide(WindowInsets.Type.systemBars());
-                else controller.show(WindowInsets.Type.systemBars());
+    boolean full(){return this instanceof SpatialPanel;}
+    String modeName(){return full()?"Return to Home panel":"Enter immersive VR";}
+    void toggleFull(){
+        if(receiving||copying){toast("Finish the transfer before changing modes.");return;}
+        try{
+            if(full()){
+                if(!Immersive.leave())toast("Reopen SIMPL3 VR from Home.");
+            }else{
+                Intent vr=new Intent(this,Immersive.class).setAction(Intent.ACTION_MAIN)
+                    .addCategory(VR).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                startActivity(vr);
+                finishAndRemoveTask();
             }
-        }else{
-            getWindow().getDecorView().setSystemUiVisibility(full()?
-                View.SYSTEM_UI_FLAG_FULLSCREEN|View.SYSTEM_UI_FLAG_HIDE_NAVIGATION|View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY:0);
-        }
+        }catch(RuntimeException|LinkageError e){toast("Quest couldn't switch modes.");}
     }
-    public void onWindowFocusChanged(boolean focused){
-        super.onWindowFocusChanged(focused);
-        if(focused&&fullscreen!=null)applyFull();
+    boolean external(Intent intent){
+        if(intent==null)return false;
+        try{
+            startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            return true;
+        }catch(ActivityNotFoundException|SecurityException e){return false;}
+    }
+    boolean systemLink(String link,String uri){
+        Intent intent=new Intent(Intent.ACTION_VIEW,Uri.parse(link))
+            .setClassName("com.oculus.vrshell","com.oculus.vrshell.MainActivity");
+        if(uri!=null)intent.putExtra("uri",uri);
+        return external(intent);
+    }
+    void discord(){
+        if(systemLink("systemux://browser",Browser.DISCORD))return;
+        Intent web=new Intent(Intent.ACTION_VIEW,Uri.parse(Browser.DISCORD)).addCategory(Intent.CATEGORY_BROWSABLE);
+        if(!external(web.setPackage("com.oculus.browser"))&&!external(web.setPackage(null)))
+            toast("No external browser available.");
+    }
+    void systemSettings(){
+        String action=android.provider.Settings.ACTION_SETTINGS;
+        if(external(new Intent(action).setPackage("com.android.settings")))return;
+        if(external(new Intent(action)))return;
+        if(!systemLink("systemux://settings",null))
+            toast("System settings unavailable. Open Quick Settings from the Quest menu.");
+    }
+    void menu(){
+        new AlertDialog.Builder(this).setItems(new String[]{
+            modeName(),"Browser","Download Storage","Android settings","SIMPL3 settings","Join our Discord","Refresh library"
+        },(d,i)->{
+            switch(i){
+                case 0:toggleFull();break;
+                case 1:browse(null);break;
+                case 2:select(5);break;
+                case 3:systemSettings();break;
+                case 4:settings();break;
+                case 5:discord();break;
+                case 6:refresh();break;
+            }
+        }).show();
+    }
+    boolean motion(){return !prefs.getBoolean("still",false)&&android.animation.ValueAnimator.areAnimatorsEnabled();}
+    void appear(View v,int offset){
+        if(!motion())return;
+        v.animate().cancel();
+        v.setAlpha(.35f);v.setTranslationY(dp(offset));
+        v.animate().translationY(0).alpha(1).setDuration(190)
+            .setInterpolator(new android.view.animation.DecelerateInterpolator()).start();
+    }
+    void react(View v){
+        if(!motion())return;
+        v.setOnHoverListener((target,event)->{
+            float scale=event.getActionMasked()==MotionEvent.ACTION_HOVER_EXIT?1f:1.018f;
+            target.animate().scaleX(scale).scaleY(scale).setDuration(125).start();return false;
+        });
+        v.setOnTouchListener((target,event)->{
+            int action=event.getActionMasked();
+            if(action==MotionEvent.ACTION_MOVE)return false;
+            float scale=action==MotionEvent.ACTION_DOWN?.96f:1f;
+            target.animate().scaleX(scale).scaleY(scale).setDuration(95).start();return false;
+        });
     }
     void browse(String url){
         try{
-            if(browser==null){browser=new Browser(this);stage.addView(browser);}
+            if(browser==null){browser=new Browser(this);stage.addView(browser);appear(browser,12);}
             if(url!=null)browser.open(url);
         }catch(RuntimeException|LinkageError ex){
             closeBrowser();toast("Android WebView is unavailable on this headset.");
