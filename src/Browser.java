@@ -2,6 +2,7 @@ package io.github.n0valid.simpl3vr;
 
 import android.app.*;
 import android.content.Context;
+import android.content.SharedPreferences;
 import android.graphics.Bitmap;
 import android.net.Uri;
 import android.os.Environment;
@@ -36,6 +37,27 @@ final class Browser extends LinearLayout {
     final LinkedHashMap<String,String> saved=new LinkedHashMap<>();
     static final String FAVORITES="browserFavorites";
     boolean prompting,closed;
+    private final SharedPreferences.OnSharedPreferenceChangeListener changed=(prefs,key)->{
+        if(!closed&&FAVORITES.equals(key)){readFavorites();drawFavorites();}
+    };
+    @Override protected void onAttachedToWindow(){
+        super.onAttachedToWindow();
+        host.prefs.registerOnSharedPreferenceChangeListener(changed);
+    }
+    @Override protected void onDetachedFromWindow(){
+        host.prefs.unregisterOnSharedPreferenceChangeListener(changed);
+        super.onDetachedFromWindow();
+    }
+    @Override public boolean dispatchTouchEvent(MotionEvent event){
+        if(event.getActionMasked()==MotionEvent.ACTION_DOWN&&host.windows!=null)host.windows.focus(this);
+        return super.dispatchTouchEvent(event);
+    }
+    private void newWindow(String url,boolean split){
+        if(!closed&&host.windows!=null)host.windows.open(url,split);
+    }
+    private void closeWindow(){
+        if(!closed&&host.windows!=null)host.windows.close(this);
+    }
     static final class Tab {
         final WebView view;
         final String agent;
@@ -64,11 +86,20 @@ final class Browser extends LinearLayout {
         TextView plus=a.button("+",false,()->newTab(null));
         plus.setPadding(0,0,0,0);plus.setTextSize(23);plus.setContentDescription("New tab");
         a.add(pages,plus,46,42,0);
+        TextView window=a.button("New window",false,()->newWindow(null,false));
+        window.setOnLongClickListener(v->{newWindow(null,true);return true;});
+        window.setTooltipText("Hold for side by side");
+        a.add(pages,window,-2,42,0);
         addView(pages);
         LinearLayout bar=a.row(false);
-        a.add(bar,a.button("Close",false,this::exit),-2,46,0);
-        a.add(bar,a.button("‹",false,this::back),46,46,0);
-        a.add(bar,a.button("›",false,this::forward),46,46,0);
+        TextView close=a.button("Close",false,this::exit);
+        close.setContentDescription("Close this window");
+        TextView previous=a.button("‹",false,this::back);
+        TextView next=a.button("›",false,this::forward);
+        previous.setPadding(0,0,0,0);next.setPadding(0,0,0,0);
+        a.add(bar,close,-2,46,0);
+        a.add(bar,previous,38,46,0);
+        a.add(bar,next,38,46,0);
         address=new EditText(a);address.setSingleLine();address.setHint("Search or enter website");
         address.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_URI);
         address.setImeOptions(EditorInfo.IME_ACTION_GO);address.setSelectAllOnFocus(true);
@@ -77,7 +108,15 @@ final class Browser extends LinearLayout {
         address.setOnEditorActionListener((v,id,e)->{go();return true;});
         address.setOnFocusChangeListener((v,focused)->{if(!focused&&!closed&&web!=null)showUrl(web.getUrl());});
         a.add(bar,address,0,46,1);
-        a.add(bar,a.button("Go",true,this::go),-2,46,0);
+        TextView go=a.button("Go",true,this::go);
+        a.add(bar,go,-2,46,0);
+        bar.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->{
+            if(r-l==or-ol)return;
+            boolean small=r-l<a.dp(440);
+            close.setText(small?"×":"Close");
+            next.setVisibility(small?GONE:VISIBLE);
+            go.setVisibility(r-l<a.dp(325)?GONE:VISIBLE);
+        });
         a.add(bar,a.button("•••",false,this::menu),-2,46,0);
         addView(bar);
         progress=new ProgressBar(a,null,android.R.attr.progressBarStyleHorizontal);
@@ -129,7 +168,7 @@ final class Browser extends LinearLayout {
         page.setWebViewClient(new WebViewClient(){
             public boolean shouldOverrideUrlLoading(WebView v,WebResourceRequest request){
                 boolean blocked=!WebAddress.allowed(request.getUrl().toString());
-                if(blocked&&request.isForMainFrame()&&tab==active)host.toast("Only HTTPS pages open here.");
+                if(blocked&&request.isForMainFrame()&&tab==active)host.notifyUser("Browser","Only HTTPS pages open here.");
                 return blocked;
             }
             public void onPageStarted(WebView v,String url,Bitmap icon){
@@ -146,7 +185,7 @@ final class Browser extends LinearLayout {
             public boolean onRenderProcessGone(WebView v,RenderProcessGoneDetail detail){
                 if(!closed&&tabs.contains(tab)){
                     closeTab(tab,true);
-                    host.toast("A page stopped responding. Its tab was closed.");
+                    host.notifyUser("Browser","A page stopped responding. Its tab was closed.");
                 }
                 return true;
             }
@@ -172,6 +211,7 @@ final class Browser extends LinearLayout {
             if(!WebAddress.allowed(url))return false;
             new AlertDialog.Builder(host).setTitle(Uri.parse(url).getHost())
                 .setPositiveButton("Open in new tab",(d,i)->newTab(url))
+                .setNeutralButton("New window",(d,i)->newWindow(url,false))
                 .setNegativeButton("Cancel",null).show();
             return true;
         });
@@ -216,7 +256,7 @@ final class Browser extends LinearLayout {
     }
     void newTab(String url){
         if(closed)return;
-        if(tabs.size()>=TAB_LIMIT){host.toast("Close a tab first. Up to "+TAB_LIMIT+" tabs can stay open.");return;}
+        if(tabs.size()>=TAB_LIMIT){host.notifyUser("Browser","Close a tab first. Up to "+TAB_LIMIT+" tabs can stay open.");return;}
         Tab tab=new Tab(host);
         configure(tab);
         tab.view.setVisibility(GONE);
@@ -248,7 +288,7 @@ final class Browser extends LinearLayout {
         boolean current=active==tab;
         if(current){active=null;web=null;}
         destroy(tab,crashed);
-        if(tabs.isEmpty()){host.closeBrowser();return;}
+        if(tabs.isEmpty()){closeWindow();return;}
         if(current)select(tabs.get(Math.min(pos,tabs.size()-1)));
         else drawTabs();
     }
@@ -269,10 +309,10 @@ final class Browser extends LinearLayout {
         tab.view.destroy();
     }
     void exit(){
-        if(tabs.size()==1){host.closeBrowser();return;}
-        new AlertDialog.Builder(host).setTitle("Close all "+tabs.size()+" tabs?")
+        if(tabs.size()==1){closeWindow();return;}
+        new AlertDialog.Builder(host).setTitle("Close all "+tabs.size()+" tabs in this window?")
             .setNegativeButton("Cancel",null)
-            .setPositiveButton("Close all",(d,i)->host.closeBrowser()).show();
+            .setPositiveButton("Close all",(d,i)->closeWindow()).show();
     }
     boolean homeVisible(){return start.getVisibility()==VISIBLE;}
     void showUrl(String value){
@@ -285,6 +325,7 @@ final class Browser extends LinearLayout {
         star.setContentDescription(favorite?"Remove current favorite":"Save current page to favorites");
     }
     void readFavorites(){
+        saved.clear();
         try{
             JSONArray list=new JSONArray(host.prefs.getString(FAVORITES,"[]"));
             for(int i=0;i<list.length();i++){
@@ -319,15 +360,15 @@ final class Browser extends LinearLayout {
     }
     void toggleFavorite(){
         String url=web.getUrl();
-        if(homeVisible()||!WebAddress.allowed(url)){host.toast("Open a page first to save it.");return;}
-        if(saved.remove(url)!=null){saveFavorites();host.toast("Favorite removed");return;}
+        if(homeVisible()||!WebAddress.allowed(url)){host.notifyUser("Browser","Open a page first to save it.");return;}
+        if(saved.remove(url)!=null){saveFavorites();host.notifyUser("Browser","Favorite removed");return;}
         String title=web.getTitle();
         if(title==null||title.trim().isEmpty()||title.startsWith("https://"))title=Uri.parse(url).getHost();
         title=title.replaceAll("\\s+"," ").trim();
         saved.put(url,title.substring(0,title.offsetByCodePoints(0,Math.min(title.codePointCount(0,title.length()),64))));
         saveFavorites();
         strip.post(()->strip.fullScroll(FOCUS_RIGHT));
-        host.toast("Saved. Hold the favorite to edit it.");
+        host.notifyUser("Browser","Saved. Hold the favorite to edit it.");
     }
     void editFavorite(String url){
         EditText name=new EditText(host);
@@ -342,7 +383,7 @@ final class Browser extends LinearLayout {
     }
     void go(){
         String target=WebAddress.resolve(address.getText().toString());
-        if(target==null){host.toast("Enter a search or a valid HTTPS address.");return;}
+        if(target==null){host.notifyUser("Browser","Enter a search or a valid HTTPS address.");return;}
         open(target);
     }
     void open(String url){
@@ -378,27 +419,32 @@ final class Browser extends LinearLayout {
     boolean desktop(){return active.desktop;}
     void applyMode(Tab tab){tab.view.getSettings().setUserAgentString(tab.desktop?WebAddress.desktop(tab.agent):tab.agent);}
     void menu(){
-        boolean home=homeVisible();
-        String[] items={"Browser home","Reload",desktop()?"Use mobile view":"Use desktop view",
-            host.modeName(),"Join our Discord","SIMPL3 VR releases","Reopen closed tab"};
-        String[] visible=java.util.Arrays.copyOfRange(items,home?2:0,recentlyClosed==null?6:7);
+        LinkedHashMap<String,Runnable> items=new LinkedHashMap<>();
+        if(!host.full())items.put("New window",()->newWindow(null,false));
+        if(host.windows.second==null)items.put("Side by side",()->newWindow(null,true));
+        if(!homeVisible()){
+            items.put("Browser home",this::home);
+            items.put("Reload",()->web.reload());
+        }
+        if(recentlyClosed!=null)items.put("Reopen closed tab",this::reopen);
+        items.put(desktop()?"Use mobile view":"Use desktop view",()->{
+            active.desktop=!desktop();
+            host.prefs.edit().putBoolean("desktop",active.desktop).apply();
+            applyMode(active);
+            if(!homeVisible())web.reload();
+        });
+        if(!(host instanceof BrowserWindow))items.put(host.modeName(),host::toggleFull);
+        items.put("Join our Discord",host::discord);
+        items.put("SIMPL3 VR releases",()->open(RELEASES));
+        String[] labels=items.keySet().toArray(new String[0]);
         new AlertDialog.Builder(host).setTitle("Browser")
-          .setItems(visible,(d,index)->{
-            int i=home?index+2:index;
-            if(i==0)home();
-            if(i==1)web.reload();
-            if(i==2){active.desktop=!desktop();host.prefs.edit().putBoolean("desktop",active.desktop).apply();applyMode(active);if(!homeVisible())web.reload();}
-            if(i==3)host.toggleFull();
-            if(i==4)host.discord();
-            if(i==5)open(RELEASES);
-            if(i==6)reopen();
-          }).show();
+            .setItems(labels,(d,i)->{if(!closed)items.get(labels[i]).run();}).show();
     }
     void offer(String url,String ua,String disposition,String type,long length){
         if(closed||prompting)return;
-        if(!WebAddress.allowed(url)){host.toast("This download needs a direct HTTPS link.");return;}
+        if(!WebAddress.allowed(url)){host.notifyUser("Browser","This download needs a direct HTTPS link.");return;}
         String filename=URLUtil.guessFileName(url,disposition,type).replaceAll("[^a-zA-Z0-9_. -]","_");
-        if(filename.isEmpty()||filename.startsWith(".")||filename.length()>160){host.toast("Unsupported file name");return;}
+        if(filename.isEmpty()||filename.startsWith(".")||filename.length()>160){host.notifyUser("Browser","Unsupported file name");return;}
         prompting=true;
         new AlertDialog.Builder(host).setTitle("Download file?")
            .setMessage(filename+"\nFrom "+Uri.parse(url).getHost()+"\nSave to Downloads")
@@ -408,8 +454,8 @@ final class Browser extends LinearLayout {
                      .setTitle(filename).setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS,filename)
                      .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
                    ((DownloadManager)host.getSystemService(Context.DOWNLOAD_SERVICE)).enqueue(request);
-                   host.toast("Download queued");
-               }catch(RuntimeException e){host.toast("The headset couldn't queue this download.");}
+                   host.notifyUser("Downloads","Browser download queued.");
+               }catch(RuntimeException e){host.notifyUser("Browser","The headset couldn't queue this download.");}
            }).setOnDismissListener(d->prompting=false).show();
     }
     void dispose(){

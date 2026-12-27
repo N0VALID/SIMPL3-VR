@@ -115,13 +115,27 @@ public class Main extends Activity {
                 shape(active?ACCENT:PANEL,14),null));
         react(b);b.setOnClickListener(v->action.run()); return b;
     }
+    int panelLight=100;
+    void setPanelLight(int level){
+        panelLight=Math.max(20,Math.min(100,level));
+        prefs.edit().putInt("panelLight",panelLight).apply();
+        stage.invalidate();
+    }
     public void onCreate(Bundle state){
         prefs=getSharedPreferences("library",0);
         loadTheme();
         super.onCreate(state);
         sort=prefs.getInt("sort",0);
         getWindow().setStatusBarColor(BG); getWindow().setNavigationBarColor(BG);
-        downloads=new Downloads(this);stage=new FrameLayout(this);
+        downloads=new Downloads(this);
+        stage=new FrameLayout(this){
+            @Override protected void dispatchDraw(Canvas canvas){
+                super.dispatchDraw(canvas);
+                // Quest can ignore a window brightness request. Dim the composited
+                // launcher surface itself without intercepting any controller input.
+                if(panelLight<100)canvas.drawColor(Color.argb((100-panelLight)*255/100,0,0,0));
+            }
+        };
         root=row(true); root.setBackground(new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{backdrop,BG,BG}));
         root.setPadding(dp(14),dp(10),dp(14),dp(8));
         workspace=new FrameLayout(this);
@@ -153,6 +167,8 @@ public class Main extends Activity {
         search.setSingleLine(); search.setTextSize(16); search.setBackground(shape(PANEL,16));
         search.setPadding(dp(16),0,dp(12),0);
         add(header,search,0,50,1);
+        notifications=new NoticeCenter(this);
+        add(header,notifications,50,50,0);
         TextView more=button("Menu  ☰",false,this::menu);
         add(header,more,106,50,0);
         add(root,header,-1,-2,0);
@@ -206,6 +222,7 @@ public class Main extends Activity {
             search.setText(state.getString("query",""));
             if(state.getBoolean("themeSwitch")){offeredTag=state.getString("offered");settings();}
         }
+        if(this instanceof BrowserWindow)return;
         if(state==null && !full() && getIntent().getBooleanExtra("transition",false)
             && !"Library displayed".equals(VrStatus.store(this).getString("stage",""))){
             toast("VR startup interrupted. See VR startup report in SIMPL3 settings.");
@@ -214,7 +231,9 @@ public class Main extends Activity {
         if(state==null && !getIntent().getBooleanExtra("transition",false) && prefs.getBoolean("intro",true)) Intro.show(stage);
     }
     protected void onResume(){
-        super.onResume(); if(browser!=null&&browser.web.getVisibility()==View.VISIBLE)browser.web.onResume(); refresh();
+        super.onResume(); if(windows!=null)windows.resume(); refresh();
+        panelLight=Math.max(20,Math.min(100,prefs.getInt("panelLight",100)));
+        stage.invalidate();
         foreground=true;
         if(page instanceof RustDeskPanel)((RustDeskPanel)page).refreshClient();
         check(false);
@@ -554,7 +573,7 @@ public class Main extends Activity {
             String message=ok?(restore?"Copy saved to Downloads":"Saved in Downloads/SIMPL3 VR"):"Copy failed. Check free space and file access.";
             runOnUiThread(()->{
                 copying=false;
-                if(!isDestroyed()){toast(message);if(section==5)render();}
+                if(!isDestroyed()){notifyUser("Downloads",message);if(section==5)render();}
             });
         }).start();
     }
@@ -590,20 +609,36 @@ public class Main extends Activity {
             }catch(Exception ex){runOnUiThread(()->{if(section==5&&token==filesToken)status.setText("Downloads unavailable");});}
         }).start();
     }
+    NoticeCenter notifications;
     TextView notice;
     private final Runnable clearNotice=()->{
         if(notice!=null){stage.removeView(notice);notice=null;}
     };
-    void toast(String msg){
+    void toast(String msg){notifyUser("SIMPL3 VR",msg);}
+    void notifyUser(String type,String msg){
         if(isFinishing()||isDestroyed())return;
+        notifications.record(type,msg);
+        if(notifications.quiet())return;
         alerts.removeCallbacks(clearNotice);
         clearNotice.run();
         notice=label(msg,16,WHITE);
-        notice.setGravity(Gravity.CENTER);
+        notice.setGravity(Gravity.CENTER_VERTICAL);
+        int size=dp(34);
+        Bitmap stamp=Bitmap.createBitmap(size,size,Bitmap.Config.ARGB_8888);
+        Canvas badge=new Canvas(stamp);
+        Paint ink=new Paint(Paint.ANTI_ALIAS_FLAG);
+        ink.setColor(ACCENT);badge.drawCircle(size/2f,size/2f,size/2f,ink);
+        ink.setColor(BG);ink.setTextSize(dp(19));ink.setTextAlign(Paint.Align.CENTER);
+        ink.setTypeface(Typeface.DEFAULT_BOLD);
+        badge.drawText(NoticeCenter.badge(type),size/2f,(size-ink.ascent()-ink.descent())/2f,ink);
+        BitmapDrawable mark=new BitmapDrawable(getResources(),stamp);mark.setBounds(0,0,size,size);
+        notice.setCompoundDrawablesRelative(mark,null,null,null);notice.setCompoundDrawablePadding(dp(14));
+        notice.setContentDescription(type+". "+msg);
         notice.setMaxWidth(dp(510));
         notice.setLineSpacing(dp(2),1f);
         notice.setPadding(dp(18),dp(13),dp(18),dp(13));
-        GradientDrawable chip=shape(PANEL,16);
+        GradientDrawable chip=new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{PANEL,backdrop});
+        chip.setCornerRadius(dp(21));
         chip.setStroke(dp(1),heroColor);
         notice.setBackground(chip);
         notice.setElevation(dp(6));
@@ -612,10 +647,11 @@ public class Main extends Activity {
         FrameLayout.LayoutParams lp=new FrameLayout.LayoutParams(-2,-2,Gravity.BOTTOM|Gravity.CENTER_HORIZONTAL);
         lp.setMargins(dp(16),dp(12),dp(16),dp(20));
         stage.addView(notice,lp);
-        appear(notice,6);
+        appear(notice,16);
         alerts.postDelayed(clearNotice,Math.max(4200,Math.min(11000,90L*msg.length())));
     }
     Browser browser;
+    BrowserWindows windows;
     boolean receiving;
     boolean full(){return this instanceof SpatialPanel;}
     String modeName(){return full()?"Return to Home panel":"Enter immersive VR";}
@@ -741,10 +777,11 @@ public class Main extends Activity {
         try{
             if(browser==null){
                 hideKeyboard();
-                browser=new Browser(this);
+                windows=new BrowserWindows(this);
+                browser=windows.first;
                 workspace.cancelPendingInputEvents();
                 workspace.setVisibility(View.INVISIBLE);
-                stage.addView(browser);
+                stage.addView(windows);
                 appear(browser,12);
             }
             if(url!=null)browser.open(url);
@@ -755,9 +792,14 @@ public class Main extends Activity {
     void closeBrowser(){
         if(browser!=null){
             hideKeyboard();
-            stage.removeView(browser);
-            browser.dispose();
+            stage.removeView(windows);
+            windows.dispose();
+            windows=null;
             browser=null;
+            if(this instanceof BrowserWindow){
+                if(!isFinishing()&&!isDestroyed()&&!isChangingConfigurations())finishAndRemoveTask();
+                return;
+            }
             workspace.setVisibility(View.VISIBLE);
             if(page instanceof RustDeskPanel)((RustDeskPanel)page).refreshClient();
         }
@@ -782,7 +824,7 @@ public class Main extends Activity {
     protected void onPause(){
         foreground=false;
         alerts.removeCallbacks(poll);
-        if(browser!=null)browser.web.onPause();
+        if(windows!=null)windows.pause();
         super.onPause();
     }
     protected void onStop(){
@@ -820,6 +862,7 @@ public class Main extends Activity {
         if(release==null){if(manual)toast("You're up to date.");return;}
         if(updateDialog!=null||receiving||(!manual&&release.tag.equals(offeredTag)))return;
         offeredTag=release.tag;
+        notifications.record("Updates","SIMPL3 VR "+release.tag+" is available.");
         String detail="SIMPL3 VR "+release.tag;
         if(release.size>0)detail+=String.format(Locale.getDefault(),"    •    %.1f MB",release.size/1e6);
         showUpdate("New update available",detail,null,"Later","Download",()->receive(release));
@@ -828,7 +871,7 @@ public class Main extends Activity {
         if(updateDialog==null)return;
         stage.removeView(updateDialog);
         updateDialog=null;
-        ViewGroup content=browser==null?workspace:browser;
+        ViewGroup content=windows==null?workspace:windows;
         content.setDescendantFocusability(savedFocusMode);
         content.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_AUTO);
         content.setVisibility(View.VISIBLE);
@@ -838,7 +881,7 @@ public class Main extends Activity {
         dismissUpdate();
         clearNotice.run();
         hideKeyboard();
-        ViewGroup content=browser==null?workspace:browser;
+        ViewGroup content=windows==null?workspace:windows;
         savedFocusMode=content.getDescendantFocusability();
         content.setDescendantFocusability(ViewGroup.FOCUS_BLOCK_DESCENDANTS);
         content.cancelPendingInputEvents();
@@ -878,12 +921,14 @@ public class Main extends Activity {
         appear(surface,6);
         return heading;
     }
+    void downloadRustDesk(){receive(Updates.RUSTDESK);}
     void receive(Updates release){
-        if(receiving)return;
+        if(receiving){toast("An APK download is already in progress.");return;}
+        boolean rust=release==Updates.RUSTDESK;
         receiving=true;
         ProgressBar meter=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);
         meter.setPadding(dp(22),dp(16),dp(22),dp(16));
-        TextView heading=showUpdate("Downloading "+release.tag,null,meter,"Background",null,null);
+        TextView heading=showUpdate("Downloading "+(rust?"RustDesk":release.tag),null,meter,"Background",null,null);
         new Thread(()->{
             boolean ok;
             try{
@@ -896,7 +941,8 @@ public class Main extends Activity {
             runOnUiThread(()->{
                 receiving=false;
                 if(isDestroyed()||isFinishing())return;
-                showUpdate(success?"Update downloaded":"Download failed",
+                notifications.record(rust?"RustDesk":"Updates",success?release.name+" is ready in Downloads.":"Couldn’t download or verify "+release.name+".");
+                showUpdate(success?(rust?"RustDesk downloaded":"Update downloaded"):"Download failed",
                     success?"Open "+release.name+" in Downloads with your APK installer.":"Couldn't download or verify the APK. Check your connection and available space, then try again.",
                     null,"OK",null,null);
             });

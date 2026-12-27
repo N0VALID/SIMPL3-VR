@@ -21,7 +21,7 @@ import static io.github.n0valid.simpl3vr.LauncherTest.find;
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk=34, qualifiers="w960dp-h600dp-land")
 public class LauncherInteractionsTest {
-    static final Updates NEXT=new Updates("v0.6.2","SIMPL3-VR-v0.6.2.apk","","",31000000);
+    static final Updates NEXT=new Updates("v0.7.1","SIMPL3-VR-v0.7.1.apk","","",31000000);
     public static class Fixture extends Main {
         final ArrayList<Intent> requests=new ArrayList<>();
         int checks;
@@ -134,7 +134,7 @@ public class LauncherInteractionsTest {
         app.prefs.edit().putBoolean("updates",true).apply();
         app.check(false);
         assertNotNull(app.updateDialog);
-        assertTrue(app.stage.indexOfChild(app.updateDialog)>app.stage.indexOfChild(active));
+        assertTrue(app.stage.indexOfChild(app.updateDialog)>app.stage.indexOfChild(app.windows));
         app.onBackPressed();
         assertNull(app.updateDialog);assertSame(active,app.browser);
         assertFalse(app.root.isShown());

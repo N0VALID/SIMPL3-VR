@@ -18,11 +18,13 @@ import static io.github.n0valid.simpl3vr.LauncherTest.find;
 @Config(sdk=34, qualifiers="w960dp-h600dp-land")
 public class RustDeskTest {
     static final String PACKAGE="com.carriez.flutter_hbb";
-    static final String RELEASES="https://github.com/rustdesk/rustdesk/releases/latest";
+
     public static class Fixture extends Main {
         final ArrayList<Intent> attempts=new ArrayList<>();
         final ArrayList<String> pages=new ArrayList<>();
         boolean blocked,unsupportedLink;
+        Updates download;
+        @Override void receive(Updates release){download=release;}
         @Override void refresh(){}
         @Override void browse(String url){pages.add(url);}
         @Override public void startActivity(Intent intent){
@@ -105,23 +107,27 @@ public class RustDeskTest {
         assertNull(request.getExtras());
         assertTrue(app.pages.isEmpty());
     }
-    @Test public void missingAppOpensOfficialReleasesOnlyAfterExplicitTap(){
+    @Test public void missingAppDownloadsVerifiedArm64DirectlyOnOneTap(){
         install("org.example.other");
         RustDeskPanel panel=openPanel();
         assertTrue(app.attempts.isEmpty());
         assertTrue(app.pages.isEmpty());
-        click(panel,"Get RustDesk");
-        assertEquals(1,app.pages.size());
-        assertEquals(RELEASES,app.pages.get(0));
+        assertNull(app.download);
+        click(panel,"Download RustDesk");
+        assertSame(Updates.RUSTDESK,app.download);
+        assertTrue(app.download.url.equals("https://github.com/rustdesk/rustdesk/releases/download/"+app.download.tag+"/"+app.download.name));
+        assertTrue(app.download.name.endsWith("-aarch64-signed.apk"));
+        assertTrue(app.download.digest.matches("[0-9a-f]{64}"));
+        assertTrue(app.pages.isEmpty());
         assertTrue(app.attempts.isEmpty());
         app.onBackPressed();
         ComponentName installed=install(PACKAGE);
         click(openPanel(),"Open RustDesk");
         assertEquals(1,app.attempts.size());
         assertEquals(installed,app.attempts.get(0).getComponent());
-        assertEquals(1,app.pages.size());
+        assertTrue(app.pages.isEmpty());
     }
-    @Test public void connectSendsOnlyNumericIdAndApprovalRequestWithoutSavingId(){
+    @Test public void connectRemembersOnlyIdUntilForgotten(){
         install(PACKAGE);
         RustDeskPanel panel=openPanel();
         panel.computerId.setText(" 123 456 789 ");
@@ -135,7 +141,13 @@ public class RustDeskTest {
         assertNull(request.getExtras());
         assertNull(request.getClipData());
         assertTrue(app.pages.isEmpty());
-        assertFalse(app.prefs.getAll().toString().replace(" ","").contains("123456789"));
+        assertEquals(0,request.getFlags()&Intent.FLAG_ACTIVITY_NEW_TASK);
+        app.onBackPressed();
+        RustDeskPanel reopened=openPanel();
+        assertEquals("123456789",reopened.computerId.getText().toString());
+        click(reopened,"Connect");
+        assertEquals(request.getData(),app.attempts.get(1).getData());
+        click(reopened,"Forget ID");
         app.onBackPressed();
         assertEquals("",openPanel().computerId.getText().toString());
     }
@@ -152,19 +164,16 @@ public class RustDeskTest {
         }
         assertTrue(app.pages.isEmpty());
     }
-    @Test public void unsupportedLinkFallsBackToPlainClient(){
-        ComponentName target=install(PACKAGE);
+    @Test public void unsupportedLinkNeverSilentlyOpensAnEmptyClient(){
+        install(PACKAGE);
         app.unsupportedLink=true;
         RustDeskPanel panel=openPanel();
         panel.computerId.setText("123456789");
         click(panel,"Connect");
-        assertEquals(2,app.attempts.size());
+        assertEquals(1,app.attempts.size());
         assertEquals(Intent.ACTION_VIEW,app.attempts.get(0).getAction());
-        Intent plain=app.attempts.get(1);
-        assertEquals(target,plain.getComponent());
-        assertEquals(Intent.ACTION_MAIN,plain.getAction());
-        assertNull(plain.getData());
-        assertNull(plain.getExtras());
+        assertFalse(app.prefs.contains(RustDeskPanel.SAVED));
+        assertNotNull(app.notice);
         assertTrue(app.pages.isEmpty());
     }
     @Test public void blockedAppShowsNoticeWithoutRedirectingToDownload(){

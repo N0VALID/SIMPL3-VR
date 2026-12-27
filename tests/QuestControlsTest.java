@@ -2,9 +2,7 @@ package io.github.n0valid.simpl3vr;
 
 import android.app.AlertDialog;
 import android.content.*;
-import android.content.pm.*;
 import android.media.AudioManager;
-import android.provider.MediaStore;
 import android.provider.Settings;
 import android.view.*;
 import android.widget.*;
@@ -14,7 +12,6 @@ import org.robolectric.*;
 import org.robolectric.android.controller.ActivityController;
 import org.robolectric.annotation.Config;
 import org.robolectric.shadows.ShadowAlertDialog;
-import org.robolectric.shadows.ShadowPackageManager;
 import static io.github.n0valid.simpl3vr.LauncherTest.find;
 import static org.junit.Assert.*;
 
@@ -67,33 +64,22 @@ public class QuestControlsTest {
                 Shadows.shadowOf(menu).clickOnItem(i);
                 Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
                 assertNotNull(slider(app.page,"SIMPL3 brightness"));
-                assertNotNull(find(app.page,"Camera"));
+                assertNull(find(app.page,"Camera"));
+                assertNotNull(find(app.page,"View captures"));
                 return;
             }
         }
         fail("Missing Meta settings");
     }
 
-    @Test public void cameraTargetsAnExportedSystemApp(){
-        ComponentName component=new ComponentName("example.system","example.system.Camera");
-        ShadowPackageManager pm=Shadows.shadowOf(app.getPackageManager());
-        ActivityInfo system=pm.addActivityIfNotPresent(component);
-        system.exported=true;
-        system.applicationInfo.flags|=ApplicationInfo.FLAG_SYSTEM;
-        IntentFilter filter=new IntentFilter(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA);
-        filter.addCategory(Intent.CATEGORY_DEFAULT);
-        pm.addIntentFilterForActivity(component,filter);
-        QuestControls.show(app);
-        find(app.page,"Camera").performClick();
-        assertNotNull(app.last);
-        assertEquals(component,app.last.getComponent());
-        assertEquals(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA,app.last.getAction());
-    }
-
     @Test public void settingsAndCapturesUseDocumentedSystemDestinations(){
         QuestControls.show(app);
         assertNull(app.last);
-        find(app.page,"Open Quest settings  ↗").performClick();
+        ViewGroup box=(ViewGroup)app.page.getChildAt(0);
+        ViewGroup nav=(ViewGroup)box.getChildAt(0);
+        View gear=nav.getChildAt(nav.getChildCount()-1);
+        assertEquals("Open Quest settings",gear.getContentDescription());
+        gear.performClick();
         assertEquals("systemux://settings",app.last.getDataString());
         find(app.page,"View captures").performClick();
         assertEquals("systemux://file-manager",app.last.getDataString());
@@ -108,9 +94,10 @@ public class QuestControlsTest {
         SeekBar brightness=slider(app.page,"SIMPL3 brightness");
         brightness.setProgress(50);
         increase(brightness);
-        float level=app.getWindow().getAttributes().screenBrightness;
-        assertTrue(level>.5f&&level<=1f);
+        assertTrue(app.panelLight>50&&app.panelLight<100);
+        assertEquals(app.panelLight,brightness.getProgress());
         find(app.page,"Reset").performClick();
+        assertEquals(100,app.panelLight);
         assertEquals(WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE,
                 app.getWindow().getAttributes().screenBrightness,0f);
         assertEquals(system,Settings.System.getString(app.getContentResolver(),Settings.System.SCREEN_BRIGHTNESS));
@@ -125,21 +112,5 @@ public class QuestControlsTest {
         increase(bar);
         assertTrue(audio.getStreamVolume(AudioManager.STREAM_MUSIC)>3);
         assertEquals(audio.getStreamVolume(AudioManager.STREAM_MUSIC),bar.getProgress());
-    }
-    @Test public void thirdPartyCameraDoesNotReceiveIntentAndControllerGuideAppears(){
-        ComponentName component=new ComponentName("example.thirdparty","example.thirdparty.Camera");
-        ShadowPackageManager pm=Shadows.shadowOf(app.getPackageManager());
-        pm.addActivityIfNotPresent(component).exported=true;
-        IntentFilter filter=new IntentFilter(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA);
-        filter.addCategory(Intent.CATEGORY_DEFAULT);
-        pm.addIntentFilterForActivity(component,filter);
-        QuestControls.show(app);
-        assertNotNull(find(app.page,"Record video"));
-        assertNotNull(find(app.page,"Screenshot"));
-        find(app.page,"Camera").performClick();
-        assertNull(app.last);
-        AlertDialog guide=ShadowAlertDialog.getLatestAlertDialog();
-        assertTrue(guide.isShowing());
-        assertTrue(Shadows.shadowOf(guide).getMessage().toString().contains("right trigger"));
     }
 }

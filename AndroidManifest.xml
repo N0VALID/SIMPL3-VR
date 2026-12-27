@@ -11,11 +11,16 @@
   <package android:name="com.oculus.vrshell"/>
   <package android:name="com.android.settings"/>
   <package android:name="com.carriez.flutter_hbb"/>
-  <intent><action android:name="android.media.action.STILL_IMAGE_CAMERA"/></intent>
   <intent><action android:name="android.settings.SETTINGS"/></intent>
   <intent><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent>
   <intent><action android:name="android.intent.action.MAIN"/><category android:name="com.oculus.intent.category.VR"/></intent>
   <intent><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LEANBACK_LAUNCHER"/></intent>
+  <intent><action android:name="android.settings.WIFI_SETTINGS"/></intent>
+  <intent><action android:name="android.settings.BLUETOOTH_SETTINGS"/></intent>
+  <intent><action android:name="android.settings.PRIVACY_SETTINGS"/></intent>
+  <intent><action android:name="android.settings.CAST_SETTINGS"/></intent>
+  <intent><action android:name="android.settings.BATTERY_SAVER_SETTINGS"/></intent>
+  <intent><action android:name="android.settings.ACCESSIBILITY_SETTINGS"/></intent>
  </queries>
  <application android:label="SIMPL3 VR" android:icon="@mipmap/signal" android:roundIcon="@mipmap/signal" android:theme="@style/Mono" android:usesCleartextTraffic="false" android:allowBackup="false">
   <meta-data android:name="com.oculus.supportedDevices" android:value="quest2|questpro|quest3|quest3s"/>
@@ -29,6 +34,12 @@
     <category android:name="com.oculus.intent.category.2D"/>
     <category android:name="android.intent.category.LAUNCHER"/>
    </intent-filter>
+  </activity>
+  <activity android:name=".BrowserWindow" android:label="SIMPL3 Browser" android:exported="false"
+      android:resizeableActivity="true" android:documentLaunchMode="always" android:autoRemoveFromRecents="true"
+      android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation|keyboardHidden"
+      android:taskAffinity="io.github.n0valid.simpl3vr.browser">
+   <layout android:defaultHeight="600dp" android:defaultWidth="960dp"/>
   </activity>
   <activity android:name=".SpatialPanel" android:exported="true" android:resizeableActivity="true"
       android:allowEmbedded="true" android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation"/>

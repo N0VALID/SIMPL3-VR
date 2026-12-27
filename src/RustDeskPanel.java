@@ -13,7 +13,8 @@ import android.widget.*;
 /** A local connection screen. RustDesk owns authentication and the live desktop. */
 final class RustDeskPanel extends ScrollView {
     static final String PACKAGE="com.carriez.flutter_hbb";
-    static final String DOWNLOADS="https://github.com/rustdesk/rustdesk/releases/latest";
+    static final String SAVED="rustDeskComputer";
+    private TextView forget;
     private final Main host;
     private final LinearLayout card;
     private Intent launcher;
@@ -77,8 +78,8 @@ final class RustDeskPanel extends ScrollView {
         card.addView(heading);
         if(state==Client.READY)connection();
         else if(state==Client.MISSING){
-            description("Open RustDesk on your computer. For Quest, install the Android APK from the AArch64 (ARM64) row on the official release page.");
-            host.add(card,host.button("Get RustDesk",true,()->host.browse(DOWNLOADS)),-1,50,0);
+            description("Download the official RustDesk app for Quest, then open the APK in Downloads with your installer. Run RustDesk on your computer too.");
+            host.add(card,host.button("Download RustDesk",true,host::downloadRustDesk),-1,50,0);
             host.add(card,host.button("Check again",false,this::retry),-1,46,0);
         }else{
             description("Quest couldn’t open RustDesk. Check that it’s enabled and try launching it from Quest Home.");
@@ -87,7 +88,7 @@ final class RustDeskPanel extends ScrollView {
     }
     private void retry(){
         refreshClient();
-        if(state!=Client.READY)host.toast(state==Client.MISSING?"RustDesk isn’t installed yet.":"RustDesk is unavailable on this headset.");
+        if(state!=Client.READY)host.notifyUser("RustDesk",state==Client.MISSING?"RustDesk isn’t installed yet.":"RustDesk is unavailable on this headset.");
     }
     private void description(String message){
         TextView hint=host.label(message,15,host.DIM);
@@ -96,7 +97,7 @@ final class RustDeskPanel extends ScrollView {
         host.add(card,hint,-1,-2,0);
     }
     private void connection(){
-        description("Enter the ID shown in RustDesk on your computer. Approve the request there to connect.");
+        description("Connect saves this computer ID on your headset. Approve the request on your computer.");
         computerId=new EditText(host);
         computerId.setHint("Computer ID");
         computerId.setContentDescription("RustDesk computer ID");
@@ -116,12 +117,28 @@ final class RustDeskPanel extends ScrollView {
             if(id!=EditorInfo.IME_ACTION_GO)return false;
             connect();return true;
         });
+        String saved=host.prefs.getString(SAVED,"");
+        if(saved.matches("[0-9]{6,16}"))computerId.setText(saved);
+        computerId.setSelectAllOnFocus(true);
         host.add(card,computerId,-1,56,0);
         host.add(card,host.button("Connect",true,this::connect),-1,52,0);
         TextView manual=host.button("Open RustDesk",false,this::openClient);
         manual.setBackground(null);
         manual.setTextColor(host.DIM);
-        host.add(card,manual,-1,42,0);
+        LinearLayout links=host.row(false);
+        host.add(links,manual,0,46,1);
+        forget=host.button("Forget ID",false,()->{
+            host.prefs.edit().remove(SAVED).apply();
+            computerId.setText("");
+            computerId.setError(null);
+            forget.setVisibility(GONE);
+            host.notifyUser("RustDesk","Computer ID removed from SIMPL3.");
+        });
+        forget.setBackground(null);
+        forget.setTextColor(host.DIM);
+        forget.setVisibility(computerId.length()==0?GONE:VISIBLE);
+        host.add(links,forget,0,46,1);
+        card.addView(links);
     }
     private void connect(){
         String id=computerId.getText().toString().replace(" ","");
@@ -133,18 +150,29 @@ final class RustDeskPanel extends ScrollView {
         Uri address=new Uri.Builder().scheme("rustdesk").authority("connection")
             .appendPath("new").appendPath(id).appendQueryParameter("request-approval","true").build();
         // Always pin this URI to RustDesk. No passwords, server configuration or browser fallback.
-        if(host.external(new Intent(Intent.ACTION_VIEW,address).setPackage(PACKAGE))){
-            computerId.setText("");
-            computerId.clearFocus();
-        }else openClient();
+        Intent request=new Intent(Intent.ACTION_VIEW,address).setPackage(PACKAGE);
+        try{
+            // Launch the session directly on this back stack when the client permits.
+            host.startActivity(request);
+        }catch(android.content.ActivityNotFoundException unavailable){
+            host.notifyUser("RustDesk","Update RustDesk to connect by ID, or choose Open RustDesk.");
+            return;
+        }catch(SecurityException blocked){
+            host.notifyUser("RustDesk","Quest blocked the connection request.");
+            return;
+        }
+        host.prefs.edit().putString(SAVED,id).apply();
+        computerId.setText(id);
+        computerId.clearFocus();
+        forget.setVisibility(VISIBLE);
     }
     private void openClient(){
         if(launcher==null||!host.external(new Intent(launcher))){
-            host.toast("Quest couldn’t open RustDesk. Try launching it from Quest Home.");
+            host.notifyUser("RustDesk","Quest couldn’t open RustDesk. Try launching it from Quest Home.");
             refreshClient();
             return;
         }
-        if(computerId!=null){computerId.setText("");computerId.clearFocus();}
+        if(computerId!=null)computerId.clearFocus();
     }
     private static final class Monitor extends View {
         final Paint ink=new Paint(Paint.ANTI_ALIAS_FLAG);

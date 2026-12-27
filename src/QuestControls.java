@@ -1,22 +1,20 @@
 package io.github.n0valid.simpl3vr;
 
-import android.app.AlertDialog;
-import android.content.Intent;
-import android.content.pm.*;
 import android.content.res.ColorStateList;
 import android.media.AudioManager;
-import android.provider.MediaStore;
-import android.provider.Settings;
-import android.view.WindowManager;
 import android.widget.*;
+import android.view.*;
+import android.content.*;
+import android.content.pm.*;
+import android.provider.Settings;
+import android.app.ActivityManager;
+import android.app.AlertDialog;
+import java.util.*;
 import java.util.function.IntConsumer;
 
 /** Controls the active SIMPL3 window and the public Android media stream. */
 final class QuestControls {
     private static final int MUSIC=AudioManager.STREAM_MUSIC;
-    private static final String VIDEO="Hold the Meta button and long-press the right trigger. Repeat to stop recording.";
-    private static final String PHOTO="Hold the Meta button and tap the right trigger.";
-
     static void show(Main host){
         LinearLayout box=host.panel("META SETTINGS");
         boolean narrow=host.getResources().getConfiguration().screenWidthDp<640;
@@ -24,29 +22,138 @@ final class QuestControls {
         host.add(controls,volume(host),narrow?-1:0,-2,narrow?0:1);
         host.add(controls,brightness(host),narrow?-1:0,-2,narrow?0:1);
         host.add(box,controls,-1,-2,0);
-        host.add(box,host.button("Open Quest settings  ↗",true,host::questSettings),-1,50,0);
-        host.add(box,host.label("For headset brightness, volume and Wi-Fi, press Meta and select the time and battery in Navigator.",14,host.DIM),-1,-2,0);
+        LinearLayout heading=(LinearLayout)box.getChildAt(0);
+        ControlIcon gear=new ControlIcon(host,"settings");
+        gear.setPadding(host.dp(10),host.dp(10),host.dp(10),host.dp(10));
+        gear.setBackground(host.shape(host.PANEL,14));
+        gear.setContentDescription("Open Quest settings");
+        gear.setTooltipText("Quest settings");
+        gear.setOnClickListener(v->host.questSettings());
+        host.react(gear);host.add(heading,gear,50,48,0);
 
-        TextView heading=host.label("CAMERA & RECORDING",13,host.ACCENT);
-        heading.setAccessibilityHeading(true);
-        heading.setPadding(0,host.dp(14),0,0);
-        host.add(box,heading,-1,-2,0);
-        LinearLayout actions=host.row(false);
-        host.add(actions,host.button("Camera",false,()->camera(host)),0,50,1);
-        host.add(actions,host.button("View captures",false,()->{
+        ArrayList<View> buttons=new ArrayList<>();
+        buttons.add(settings(host,"Wi-Fi",Settings.ACTION_WIFI_SETTINGS));
+        buttons.add(settings(host,"Bluetooth",Settings.ACTION_BLUETOOTH_SETTINGS));
+        buttons.add(settings(host,"Microphone",Settings.ACTION_PRIVACY_SETTINGS));
+        buttons.add(tile(host,"VR",host.full()?"Exit immersive":"Enter immersive",host::toggleFull));
+        buttons.add(tile(host,"Window manager","SIMPL3 browser",()->windows(host)));
+        buttons.add(nativeTool(host,"Travel mode","Travel Mode"));
+        buttons.add(settings(host,"Cast",Settings.ACTION_CAST_SETTINGS));
+        boolean quiet=host.notifications.quiet();
+        LinearLayout dnd=tile(host,"Do not disturb",quiet?"SIMPL3 · On":"SIMPL3 · Off",()->{});
+        dnd.setOnClickListener(v->{
+            boolean mute=!host.notifications.quiet();
+            host.prefs.edit().putBoolean(NoticeCenter.MUTE,mute).apply();
+            LinearLayout labels=(LinearLayout)dnd.getChildAt(1);
+            ((TextView)labels.getChildAt(1)).setText(mute?"SIMPL3 · On":"SIMPL3 · Off");
+            dnd.setSelected(mute);
+        });
+        dnd.setSelected(quiet);
+        buttons.add(dnd);
+        buttons.add(nativeTool(host,"Boundary","Boundary","Boundary settings"));
+        buttons.add(settings(host,"Battery saver",Settings.ACTION_BATTERY_SAVER_SETTINGS));
+        buttons.add(nativeTool(host,"Virtual display","Virtual Display","Remote Desktop","Meta Quest Remote Desktop"));
+        buttons.add(nativeTool(host,"Link","Quest Link","Meta Quest Link","Meta Horizon Link","Link"));
+
+        int columns=narrow?2:4;
+        for(int i=0;i<buttons.size();i+=columns){
+            LinearLayout line=host.row(false);
+            for(int j=0;j<columns;j++)host.add(line,buttons.get(i+j),0,68,1);
+            host.add(box,line,-1,-2,0);
+        }
+        LinearLayout extra=host.row(false);
+        host.add(extra,settings(host,"Accessibility",Settings.ACTION_ACCESSIBILITY_SETTINGS),0,62,1);
+        host.add(extra,host.button("View captures",false,()->{
             if(!host.systemLink("systemux://file-manager","/media/"))
                 host.toast("Open Files in the Quest library and select Media.");
-        }),0,50,1);
-        host.add(box,actions,-1,-2,0);
-        guide(host,box,"Record video",VIDEO,narrow);
-        guide(host,box,"Screenshot",PHOTO,narrow);
+        }),0,62,1);
+        host.add(box,extra,-1,-2,0);
+        host.add(box,host.label("For headset-wide controls, press Meta and select the time and battery in Navigator.",14,host.DIM),-1,-2,0);
     }
 
-    private static void guide(Main host,LinearLayout box,String title,String text,boolean narrow){
-        LinearLayout line=host.row(narrow);
-        host.add(line,host.label(title,15,host.WHITE),narrow?-1:128,-2,0);
-        host.add(line,host.label(text,14,host.DIM),narrow?-1:0,-2,narrow?0:1);
-        host.add(box,line,-1,-2,0);
+    static LinearLayout tile(Main host,String title,String detail,Runnable action){
+        LinearLayout tile=host.row(false);
+        tile.setBackground(host.shape(host.PANEL,15));
+        tile.setPadding(host.dp(9),0,host.dp(4),0);
+        host.add(tile,new ControlIcon(host,title),24,24,0);
+        LinearLayout labels=host.row(true);
+        TextView label=host.label(title,15,host.WHITE);
+        label.setMaxLines(2);
+        labels.addView(label);
+        labels.addView(host.label(detail,12,host.DIM));
+        host.add(tile,labels,0,-2,1);
+        host.react(tile);
+        tile.setOnClickListener(v->action.run());
+        return tile;
+    }
+
+    // Direct routes must be exported system activities. The caption states the
+    // destination before a tap, including the general Quest settings fallback.
+    static boolean allowed(Main host,ActivityInfo a){
+        return a!=null && a.applicationInfo!=null && a.enabled && a.exported &&
+            (a.applicationInfo.flags&(ApplicationInfo.FLAG_SYSTEM|ApplicationInfo.FLAG_UPDATED_SYSTEM_APP))!=0 &&
+            (a.permission==null||host.checkSelfPermission(a.permission)==PackageManager.PERMISSION_GRANTED);
+    }
+    static View settings(Main host,String name,String action){
+        Intent query=new Intent(action);
+        try{
+            for(ResolveInfo item:host.getPackageManager().queryIntentActivities(query,
+                    PackageManager.MATCH_DEFAULT_ONLY|PackageManager.MATCH_SYSTEM_ONLY)){
+                ActivityInfo a=item.activityInfo;
+                if(allowed(host,a)){
+                    Intent direct=new Intent(query).setClassName(a.packageName,a.name);
+                    String hint=name.equals("Microphone")?"Privacy settings ↗":"Open settings ↗";
+                    return tile(host,name,hint,()->{if(!host.external(direct))host.questSettings();});
+                }
+            }
+        }catch(SecurityException ignored){}
+        return tile(host,name,"All Quest settings ↗",host::questSettings);
+    }
+    static View nativeTool(Main host,String name,String... names){
+        for(Main.Entry entry:host.library){
+            if(entry.intent==null||entry.intent.getComponent()==null)continue;
+            if(!(entry.id.startsWith("com.oculus.")||entry.id.startsWith("com.meta.")))continue;
+            for(String label:names){
+                if(!label.equalsIgnoreCase(entry.original))continue;
+                try{
+                    if(allowed(host,host.getPackageManager().getActivityInfo(entry.intent.getComponent(),0))){
+                        return tile(host,name,"Open app ↗",()->{
+                            if(!host.external(new Intent(entry.intent)))host.questSettings();
+                        });
+                    }
+                }catch(PackageManager.NameNotFoundException|SecurityException ignored){}
+            }
+        }
+        return tile(host,name,"All Quest settings ↗",host::questSettings);
+    }
+    static void windows(Main host){
+        LinkedHashMap<String,Runnable> choices=new LinkedHashMap<>();
+        choices.put("Open browser",()->host.browse(null));
+        choices.put("Browse side by side",()->{
+            host.browse(null);
+            if(host.windows!=null)host.windows.open(null,true);
+        });
+        if(!host.full()){
+            choices.put("New browser window",()->{
+                if(!BrowserWindows.launchTask(host,null)){
+                    host.browse(null);
+                    host.toast("Quest couldn’t create another window. Use Side by side in the browser.");
+                }
+            });
+            try{
+                int n=0;
+                for(ActivityManager.AppTask task:host.getSystemService(ActivityManager.class).getAppTasks()){
+                    ActivityManager.RecentTaskInfo info=task.getTaskInfo();
+                    if(info==null||info.baseActivity==null||
+                            !info.baseActivity.equals(new ComponentName(host,BrowserWindow.class)))continue;
+                    choices.put("Switch to browser window "+(++n),()->{
+                        try{task.moveToFront();}catch(RuntimeException e){host.toast("That window is no longer available.");}
+                    });
+                }
+            }catch(RuntimeException ignored){}
+        }
+        String[] names=choices.keySet().toArray(new String[0]);
+        new AlertDialog.Builder(host).setTitle("Window manager").setItems(names,(d,i)->choices.get(names[i]).run()).show();
     }
 
     private static class Level extends LinearLayout {
@@ -135,55 +242,20 @@ final class QuestControls {
     private static Level brightness(Main host){
         Level card=new Level(host,"SIMPL3 brightness");
         card.slider.setMax(100);
-        card.slider.setMin(10);
-        readBrightness(host,card);
-        card.onChange(level->applyBrightness(host,card,level/100f));
-        host.add(card.foot,host.label("This window only.",13,host.DIM),0,-2,1);
-        TextView reset=host.button("Reset",false,()->applyBrightness(host,card,WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE));
+        card.slider.setMin(20);
+        IntConsumer set=level->{
+            host.setPanelLight(level);
+            card.slider.setProgress(host.panelLight);
+            card.value.setText(host.panelLight+"%");
+        };
+        card.slider.setProgress(host.panelLight);
+        card.value.setText(host.panelLight+"%");
+        card.onChange(set);
+        host.add(card.foot,host.label("Dims SIMPL3 only.",13,host.DIM),0,-2,1);
+        TextView reset=host.button("Reset",false,()->set.accept(100));
         reset.setTextColor(host.ACCENT);
-        reset.setContentDescription("Reset brightness to headset default");
+        reset.setContentDescription("Reset SIMPL3 brightness");
         host.add(card.foot,reset,-2,40,0);
         return card;
-    }
-    private static void readBrightness(Main host,Level card){
-        float current=host.getWindow().getAttributes().screenBrightness;
-        if(current<0){
-            // A system reading only positions the thumb. It never overrides the headset.
-            int level=128;
-            try{level=Settings.System.getInt(host.getContentResolver(),Settings.System.SCREEN_BRIGHTNESS,128);}
-            catch(SecurityException ignored){}
-            card.slider.setProgress(Math.round(level*100f/255));
-            card.value.setText("System");
-        }else{
-            int level=Math.round(current*100);
-            card.slider.setProgress(level);
-            card.value.setText(level+"%");
-        }
-    }
-    private static void applyBrightness(Main host,Level card,float level){
-        WindowManager.LayoutParams attributes=new WindowManager.LayoutParams();
-        attributes.copyFrom(host.getWindow().getAttributes());
-        attributes.screenBrightness=level;
-        try{host.getWindow().setAttributes(attributes);}
-        catch(RuntimeException denied){host.toast("Use Quick controls in Navigator to adjust headset brightness.");}
-        readBrightness(host,card);
-    }
-
-    private static void camera(Main host){
-        Intent camera=new Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA);
-        try{
-            int flags=PackageManager.MATCH_DEFAULT_ONLY|PackageManager.MATCH_SYSTEM_ONLY;
-            for(ResolveInfo match:host.getPackageManager().queryIntentActivities(camera,flags)){
-                ActivityInfo info=match.activityInfo;
-                if(info==null||!info.exported||!info.enabled||info.applicationInfo==null)continue;
-                if((info.applicationInfo.flags&(ApplicationInfo.FLAG_SYSTEM|ApplicationInfo.FLAG_UPDATED_SYSTEM_APP))==0)continue;
-                if(host.external(new Intent(camera).setClassName(info.packageName,info.name)))return;
-            }
-        }catch(SecurityException denied){
-            // Some Horizon OS releases do not expose a public camera activity.
-        }
-        new AlertDialog.Builder(host).setTitle("Quest camera")
-            .setMessage("Open Camera from the Quest library, or use the right controller.\n\nScreenshot\n"+PHOTO+"\n\nRecord video\n"+VIDEO)
-            .setPositiveButton("Done",null).show();
     }
 }

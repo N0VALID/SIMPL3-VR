@@ -2,7 +2,7 @@
 
 A Quest 3 launcher with Home panel and immersive VR modes. This version requires Android 14 (API 34) and targets Horizon OS 69 or later.
 
-[Download the latest signed APK](https://github.com/N0VALID/SIMPL3-VR/releases/latest) · v0.6.1
+[Download the latest signed APK](https://github.com/N0VALID/SIMPL3-VR/releases/latest) · v0.7.0
 The APK has been compiled and signature-checked. On-headset testing is pending.
 
 ## First install
@@ -18,7 +18,7 @@ Open **Menu → Enter immersive VR** to switch to a curved library in a dark sce
 
 If the VR library fails to appear, the launcher attempts to return to the Home panel after 20 seconds of active VR startup. If the app stops entirely, reopen the Home panel. **Menu → SIMPL3 settings → VR startup report** shows the latest startup step and any recorded error or crash category. This information stays on your device.
 
-**Menu → Android settings** looks for the Android Settings app and its available settings activities. If the headset rejects those requests, SIMPL3 offers a separate button for **Quest settings**. You can also open Quest settings from **Menu → Meta settings**. **SIMPL3 settings** controls the launcher itself.
+**Menu → Android settings** looks for the Android Settings app and its available settings activities. If the headset rejects those requests, SIMPL3 offers a separate button for **Quest settings**. The cog in **Menu → Meta settings** opens Quest settings directly. **SIMPL3 settings** controls the launcher itself.
 
 ## Library controls
 
@@ -38,20 +38,22 @@ If the VR library fails to appear, the launcher attempts to return to the Home p
 Select **RustDesk** beside Browser. SIMPL3 shows its animated startup design behind the connection panel. Reduce motion in SIMPL3 settings keeps the background still.
 
 1. Open RustDesk on your computer and find its ID.
-2. If RustDesk is missing on Quest, select **Get RustDesk**. On the [official release page](https://github.com/rustdesk/rustdesk/releases/latest), choose **Android** in the **AArch64 (ARM64)** row. Install that APK with your Quest installer.
-3. Return to the panel. Enter your computer’s numeric ID and press **Connect**. Approve the request on your computer. Only approve connections you initiate.
-4. For custom IDs or older versions, select **Open RustDesk** and connect from the client. If the headset blocks launching from immersive mode, try the Home panel.
+2. If RustDesk is missing, tap **Download RustDesk**. SIMPL3 downloads the [official Android ARM64 build](https://github.com/rustdesk/rustdesk/releases/tag/1.5.5) directly and checks its length, SHA-256 checksum, package, version and signing certificate before saving it to Downloads. Use your headset APK installer to finish installation. This build is pinned to RustDesk 1.5.5.
+3. Enter your computer’s numeric ID on the SIMPL3 connection screen and tap **Connect**. Approve the connection on your computer. SIMPL3 remembers the ID locally after handing the request to RustDesk. Next time, tap **Connect** again. Use **Forget ID** to clear it on a shared headset.
+4. For custom IDs or older clients, choose **Open RustDesk**. RustDesk runs the live desktop and handles authentication. SIMPL3 does not store RustDesk passwords. See [RustDesk’s Android guide](https://rustdesk.com/docs/en/client/android/) for mouse and touch controls.
 
-SIMPL3 passes the ID and an approval request directly to RustDesk. SIMPL3 does not save the ID or ask for passwords. RustDesk runs the desktop session in its own app. See [RustDesk’s Android guide](https://rustdesk.com/docs/en/client/android/) for mouse and touch controls.
+## Quick controls
 
-## Meta settings and capture
+Tap the **battery** beside the clock or select **Menu → Meta settings**. The cog opens Quest Settings. Each tile shows its destination.
 
-Tap the **battery** beside the clock or select **Menu → Meta settings**.
+- **Media volume** adjusts the media stream where Quest allows it. **SIMPL3 brightness** dims the launcher and browser from 100% to 20%. Reset restores full brightness. For headset brightness, use the time and battery in [Navigator’s Quick controls](https://www.meta.com/help/quest/133727602066940/).
+- Wi-Fi, Bluetooth, microphone privacy, Cast, Battery saver and Accessibility try the matching system settings page. Virtual display, Link, Travel mode and Boundary look for a matching launchable Meta app. Where no direct route is exposed, **All Quest settings** opens the main settings screen. You still make system changes in Meta’s interface.
+- **VR** switches between the Home panel and immersive view. **Window manager** opens SIMPL3 browser windows or switches to existing browser tasks when available.
+- **Do not disturb** mutes SIMPL3 banners. The setting leaves headset-wide notifications and the update dialog alone. **View captures** opens the Media tab in Files. The Camera shortcut was removed.
 
-- **Media volume** adjusts the headset media stream where available. The volume buttons still work if Quest manages the level.
-- **SIMPL3 brightness** requests a brightness level for this window. **Reset** follows the system again. Quest can ignore app brightness requests. For headset-wide brightness and audio, press Meta and select the time and battery in [Navigator’s Quick controls](https://www.meta.com/help/quest/133727602066940/).
-- **Open Quest settings** opens the system settings. **View captures** opens the Media tab in Files.
-- **Camera** tries the system camera and shows the controller guide if it’s unavailable. For [native recording](https://developers.meta.com/vr/resources/playtest-feedback-best-practices/), hold Meta and long-press the right trigger. Repeat to stop. For a screenshot, hold Meta and tap the right trigger. SIMPL3 does not record your screen.
+## Notifications
+
+Tap the bell beside Menu for recent SIMPL3 activity. The badge shows unread messages. The latest 30 messages stay on this headset until replaced or cleared. Use **Clear all** to delete the history. **Mute banners** keeps incoming messages in the list. SIMPL3 never requests access to other apps’ notifications.
 
 ## Appearance
 
@@ -60,6 +62,8 @@ The app icon uses the ASCII intro at 1.52 seconds. Choose **Menu → SIMPL3 sett
 ## Browser and display
 
 Select **Browser** below Menu to open the animated start page. The library and any open game details are hidden until you close the browser.
+
+Choose **New window** to request a separate resizable window on Quest Home. Horizon OS determines placement and window limits. Hold **New window** or select **••• → Side by side** to open two browsers in one wide panel. In immersive VR, **New window** uses this split directly. Drag the divider to resize or tap to center. Each browser has its own tabs, history and Close button. Favorites sync across windows.
 
 Select **+** to open another tab, or hold a link and choose **Open in new tab**. Keep up to six tabs, each with its own navigation history. Use **×** to close one and **••• → Reopen closed tab** to reopen the last website closed during this browser session. Closing the browser clears the open tabs.
 
