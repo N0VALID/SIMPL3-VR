@@ -28,7 +28,8 @@ public class Main extends Activity {
         if(theme<0||theme>=COLORS.length)theme=0;
         int[] p=COLORS[theme];
         BG=p[0];PANEL=p[1];ACCENT=p[2];WHITE=p[3];DIM=p[4];backdrop=p[5];heroColor=p[6];
-        setTheme(getResources().getIdentifier(THEMES[theme],"style",getPackageName()));
+        int[] styles={R.style.Mono,R.style.Mint,R.style.Violet,R.style.Ember};
+        setTheme(styles[theme]);
     }
     void themePicker(LinearLayout box){
         add(box,label("COLOR THEME",13,ACCENT),-1,26,0);
@@ -125,16 +126,25 @@ public class Main extends Activity {
         root.setPadding(dp(14),dp(10),dp(14),dp(8));
         stage.addView(root); setContentView(stage);
         LinearLayout header=row(false);
-        TextView home=label("SIMPL3 VR",21,ACCENT);
-        home.setOnClickListener(v->{search.setText("");select(0);});
-        add(header,home,-2,50,0);
+        LinearLayout brand=row(true);
+        TextView home=label("SIMPL3 VR",20,ACCENT);
+        home.setLetterSpacing(.05f);
+        brand.addView(home);
+        TextClock clock=new TextClock(this);
+        clock.setFormat12Hour("h:mm a");
+        clock.setFormat24Hour("HH:mm");
+        clock.setTextSize(14);clock.setTextColor(DIM);
+        clock.setTypeface(Typeface.create("sans-serif-medium",0));
+        brand.addView(clock);
+        brand.setOnClickListener(v->{search.setText("");select(0);});
+        add(header,brand,-2,54,0);
         search=new EditText(this);
         search.setHint("Search library"); search.setHintTextColor(DIM); search.setTextColor(WHITE);
         search.setSingleLine(); search.setTextSize(16); search.setBackground(shape(PANEL,16));
         search.setPadding(dp(16),0,dp(12),0);
         add(header,search,0,50,1);
         TextView more=button("Menu  ☰",false,this::menu);
-        add(header,more,-2,50,0);
+        add(header,more,106,50,0);
         add(root,header,-1,-2,0);
         LinearLayout nav=row(false);
         tabs=row(false);
@@ -149,6 +159,9 @@ public class Main extends Activity {
         });
         order.setBackground(null);order.setTextColor(DIM);
         add(nav,order,-2,46,0);
+        TextView webKey=button("Browser",false,()->browse(null));
+        webKey.setTextColor(ACCENT);
+        add(nav,webKey,106,46,0);
         add(root,nav,-1,-2,0);
         View divider=new View(this);divider.setBackgroundColor(PANEL);add(root,divider,-1,1,0);
         scroll=new ScrollView(this); body=row(true); scroll.addView(body);
@@ -164,12 +177,48 @@ public class Main extends Activity {
             search.setText(state.getString("query",""));
             if(state.getBoolean("themeSwitch")){offeredTag=state.getString("offered");settings();}
         }
+        if(state==null && !full() && getIntent().getBooleanExtra("transition",false)
+            && !"Library displayed".equals(VrStatus.store(this).getString("stage",""))){
+            toast("VR startup interrupted. See VR startup report in SIMPL3 settings.");
+        }
         if(state==null && !getIntent().getBooleanExtra("transition",false) && prefs.getBoolean("intro",true)) Intro.show(stage);
     }
     protected void onResume(){
-        super.onResume(); if(browser!=null)browser.web.onResume(); refresh();
+        super.onResume(); if(browser!=null&&browser.web.getVisibility()==View.VISIBLE)browser.web.onResume(); refresh();
         foreground=true;
         check(false);
+    }
+    // Resolve actual artwork, since loadIcon() silently substitutes the
+    // Android robot when there is no icon resource in the package.
+    Drawable readArtwork(PackageManager pm,ResolveInfo info){
+        ActivityInfo activity=info.activityInfo;
+        ApplicationInfo app=activity.applicationInfo;
+        int[] resources={info.getIconResource(),activity.icon,app.icon,activity.logo,app.logo};
+        for(int resource:resources){
+            if(resource==0||resource==android.R.drawable.sym_def_app_icon)continue;
+            try{
+                Drawable icon=pm.getDrawable(app.packageName,resource,app);
+                if(icon!=null)return icon;
+            }catch(RuntimeException ignored){
+                // An unavailable icon should never remove a launchable title.
+            }
+        }
+        return null;
+    }
+    View artwork(Entry e,int size){
+        if(e.icon!=null){
+            ImageView view=new ImageView(this);
+            Drawable.ConstantState cs=e.icon.getConstantState();
+            // Keep the source package's resources for adaptive icons and vectors.
+            view.setImageDrawable(cs==null?e.icon:cs.newDrawable());
+            return view;
+        }
+        String initial=e.name.isEmpty()?"?":e.name.substring(0,e.name.offsetByCodePoints(0,1));
+        TextView monogram=label(initial.toUpperCase(Locale.ROOT),size/2,DIM);
+        monogram.setGravity(Gravity.CENTER);
+        monogram.setBackground(shape(heroColor,size/3));
+        monogram.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        return monogram;
     }
     void refresh(){
         int token=++scan;
@@ -185,7 +234,7 @@ public class Main extends Activity {
                         Entry e=new Entry(); e.id=a.packageName; e.original=Titles.clean(info.loadLabel(pm).toString(),a.applicationInfo.loadLabel(pm).toString(),e.id);
                         e.name=prefs.getString("title:"+e.id,e.original);
                         e.game=a.applicationInfo.category==ApplicationInfo.CATEGORY_GAME;
-                        e.icon=info.loadIcon(pm);
+                        e.icon=readArtwork(pm,info);
                         e.intent=new Intent(q).setClassName(e.id,a.name).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
                         found.put(e.id,e);
                     }catch(RuntimeException ignored){}
@@ -240,6 +289,27 @@ public class Main extends Activity {
             String hint=!q.isEmpty()?"No matches. Try another title.":section==3?"Tap ☆ on a title to save it here.":section==4?"Apps you open here will appear in Recent.":"No titles here. Open a title to change its category.";
             add(body,label(hint,16,DIM),-1,-2,0); return;
         }
+        List<Entry> withIcons=new ArrayList<>(),withoutIcons=new ArrayList<>();
+        for(Entry e:shown){
+            if(e.icon==null)withoutIcons.add(e);
+            else withIcons.add(e);
+        }
+        drawCards(withIcons);
+        if(!withoutIcons.isEmpty()){
+            LinearLayout separator=row(false);
+            View dash=new View(this);dash.setBackground(shape(DIM,1));
+            add(separator,dash,20,2,0);
+            TextView heading=label("Apps without logos",14,DIM);
+            heading.setAccessibilityHeading(true);
+            add(separator,heading,-2,36,0);
+            View rule=new View(this);rule.setBackgroundColor(PANEL);
+            add(separator,rule,0,1,1);
+            add(separator,label(String.valueOf(withoutIcons.size()),13,DIM),-2,36,0);
+            add(body,separator,-1,-2,0);
+            drawCards(withoutIcons);
+        }
+    }
+    void drawCards(List<Entry> shown){
         boolean compact=prefs.getBoolean("compact",false);
         int cols=Math.max(1,Math.min(6,(root.getWidth()-dp(36))/dp(compact?191:235)));
         for(int i=0;i<shown.size();i+=cols){
@@ -249,8 +319,7 @@ public class Main extends Activity {
                 Entry e=shown.get(j);
                 LinearLayout tile=row(false); tile.setBackground(new RippleDrawable(android.content.res.ColorStateList.valueOf((ACCENT&0xffffff)|0x44000000),shape(PANEL,18),null));
                 tile.setPadding(dp(8),0,0,0);
-                ImageView icon=new ImageView(this); icon.setImageDrawable(e.icon);
-                int size=compact?36:54; add(tile,icon,size,size,0);
+                int size=compact?36:54;add(tile,artwork(e,size),size,size,0);
                 LinearLayout copy=row(true);
                 TextView name=label(e.name,compact?14:16,WHITE); name.setMaxLines(2); name.setEllipsize(TextUtils.TruncateAt.END);
                 copy.addView(name);
@@ -328,10 +397,7 @@ public class Main extends Activity {
     void details(Entry e){
         LinearLayout box=panel("SIMPL3 VR    /    "+(e.game()?"GAMES":"APPS"));
         LinearLayout hero=banner();
-        ImageView art=new ImageView(this);
-        Drawable.ConstantState cs=e.icon.getConstantState();
-        art.setImageDrawable(cs==null?e.icon:cs.newDrawable(getResources()));
-        add(hero,art,86,86,0);
+        add(hero,artwork(e,86),86,86,0);
         LinearLayout copy=row(true);
         add(copy,label(e.name,27,WHITE),-1,-2,0);
         String version="",bio="";
@@ -378,7 +444,7 @@ public class Main extends Activity {
           }).setNegativeButton("Cancel",null).show();
     }
     void settings(){
-        LinearLayout box=panel("SETTINGS    /    v0.4.1");
+        LinearLayout box=panel("SETTINGS    /    v0.5.0");
         themePicker(box);
         add(box,button(modeName(),false,this::toggleFull),-1,50,0);
         String[] keys={"compact","intro","updates","quick","still"};
@@ -400,6 +466,11 @@ public class Main extends Activity {
             add(box,toggle,-1,57,0);
         }
         add(box,button("Check for updates",true,()->check(true)),-1,52,0);
+        if(VrStatus.store(this).contains("stage")){
+            add(box,button("VR startup report",false,()->new AlertDialog.Builder(this)
+                .setTitle("Last VR launch").setMessage(VrStatus.report(this))
+                .setPositiveButton("Done",null).show()),-1,52,0);
+        }
         add(box,button("Replay intro",false,()->Intro.show(stage)),-1,52,0);
         add(box,button("Clear recent activity",false,()->new AlertDialog.Builder(this)
             .setTitle("Clear recent activity?").setMessage("This removes launch dates and counts. Favorites stay saved.")
@@ -481,12 +552,16 @@ public class Main extends Activity {
             if(full()){
                 if(!Immersive.leave())toast("Reopen SIMPL3 VR from Home.");
             }else{
+                VrStatus.begin(this);
                 Intent vr=new Intent(this,Immersive.class).setAction(Intent.ACTION_MAIN)
                     .addCategory(VR).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
                 startActivity(vr);
                 finishAndRemoveTask();
             }
-        }catch(RuntimeException|LinkageError e){toast("Quest couldn't switch modes.");}
+        }catch(RuntimeException|LinkageError e){
+            VrStatus.failure(this,e);
+            toast("Quest couldn't switch modes. See VR startup report in SIMPL3 settings.");
+        }
     }
     boolean external(Intent intent){
         if(intent==null)return false;
@@ -516,16 +591,15 @@ public class Main extends Activity {
     }
     void menu(){
         new AlertDialog.Builder(this).setItems(new String[]{
-            modeName(),"Browser","Download Storage","Android settings","SIMPL3 settings","Join our Discord","Refresh library"
+            modeName(),"Download Storage","Android settings","SIMPL3 settings","Join our Discord","Refresh library"
         },(d,i)->{
             switch(i){
                 case 0:toggleFull();break;
-                case 1:browse(null);break;
-                case 2:select(5);break;
-                case 3:systemSettings();break;
-                case 4:settings();break;
-                case 5:discord();break;
-                case 6:refresh();break;
+                case 1:select(5);break;
+                case 2:systemSettings();break;
+                case 3:settings();break;
+                case 4:discord();break;
+                case 5:refresh();break;
             }
         }).show();
     }

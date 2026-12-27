@@ -2,7 +2,7 @@
 
 A Quest 3 launcher with Home panel and immersive VR modes. This version requires Android 14 (API 34) and targets Horizon OS 69 or later.
 
-[Download the latest signed APK](https://github.com/N0VALID/SIMPL3-VR/releases/latest) · v0.4.1
+[Download the latest signed APK](https://github.com/N0VALID/SIMPL3-VR/releases/latest) · v0.5.0
 The APK has been compiled and signature-checked. On-headset testing is pending.
 
 ## First install
@@ -14,11 +14,16 @@ The APK has been compiled and signature-checked. On-headset testing is pending.
 
 ## Enter VR
 
-Open **Menu → Enter immersive VR** to switch to a curved library in a dark scene. Select **Menu → Return to Home panel** to switch back. Changing modes opens a new activity, so finish downloads first and expect any open browser page to close.
+Open **Menu → Enter immersive VR** to switch to a curved library in a dark scene. Use the Quest controllers to point and select. Select **Menu → Return to Home panel** to switch back. Changing modes opens a new activity, so finish downloads first and expect any open browser page to close.
+
+If the VR library fails to appear, the launcher attempts to return to the Home panel after 20 seconds of active VR startup. If the app stops entirely, reopen the Home panel. **Menu → SIMPL3 settings → VR startup report** shows the latest startup step and any recorded error or crash category. This information stays on your device.
 
 **Menu → Android settings** tries the standard Android settings activity and then the Quest system settings link. Availability depends on the OS. SIMPL3 settings controls the launcher itself.
 
 ## Library controls
+
+- The clock under SIMPL3 VR uses the headset's time format. Open the browser directly below Menu.
+- Titles without artwork have initial tiles below the **Apps without logos** divider. Sorting and search work inside both groups.
 
 - Tap a card for details and Launch. Enable quick launch in Settings to open directly and hold for details. Rename changes the library title locally. Meta Store search uses the original title. Quest controls which activities are visible and allowed to open.
 - Search by name or package in the selected section. Tap the sort button to cycle through alphabetical, reverse and last opened.
@@ -31,7 +36,9 @@ The app icon uses the ASCII intro at 1.52 seconds. Choose **Menu → SIMPL3 sett
 
 ## Browser and display
 
-Open Menu → Browser to search DuckDuckGo or visit HTTPS websites. The menu switches desktop and mobile views. Desktop view is the default. The integrated browser needs Android System WebView, and some websites can still require a supported browser or app. WebView may keep cookies and site storage. Download prompts use the system Download Manager for direct HTTPS links. Downloads that require a signed-in session may fail.
+Select **Browser** below Menu to open the animated start page. Tap the star while viewing a website to pin it to the favorites bar. Tap a favorite to reopen it, or hold it to rename or remove it. Favorites are saved locally. Select **••• → Browser home** to see the animated logo again. **Menu → SIMPL3 settings → Reduce motion** keeps the background still.
+
+Use the address bar to search DuckDuckGo or visit HTTPS websites. The menu switches desktop and mobile views. Desktop view is the default. The integrated browser needs Android System WebView, and some websites can still require a supported browser or app. WebView may keep cookies and site storage. Download prompts use the system Download Manager for direct HTTPS links. Downloads that require a signed-in session may fail.
 
 Use **Join our Discord** in Menu or on the browser home screen to open the [community invite](https://discord.gg/2Pt29fCeEE). The button requests the external Quest browser and leaves joining up to you.
 
@@ -45,7 +52,11 @@ Use Menu → Download Storage → Save file to select a document through a compa
 
 Library data stays on the headset. Automatic update alerts are on by default. The launcher checks GitHub on opening or resuming and every 15 minutes while active. Failed checks retry after two minutes while active. A newer release opens the Download / Later dialog automatically. Later suppresses repeated prompts for that version until you leave and reopen the launcher. You can disable alerts in Menu → SIMPL3 settings. No library data is sent. Manual checks are available in Settings.
 
-A newer stable [release](https://github.com/N0VALID/SIMPL3-VR/releases) such as `v0.4.2` prompts you to download the versioned APK. SIMPL3 VR checks the GitHub asset digest, package ID, version and signing certificate before saving to Downloads. Keep the app running while the download completes. Use your headset APK installer to finish the update. The direct downloader is available from v0.3.0 onward.
+A newer stable [release](https://github.com/N0VALID/SIMPL3-VR/releases) such as `v0.5.1` prompts you to download the versioned APK. SIMPL3 VR checks the GitHub asset digest, package ID, version and signing certificate before saving to Downloads. Keep the app running while the download completes. Use your headset APK installer to finish the update. The direct downloader is available from v0.3.0 onward.
+
+## Tests
+
+Run `gradle testReleaseUnitTest` with the build tools below to exercise the launcher UI in Robolectric. Testing the spatial runtime, input and headset compositor requires a physical headset.
 
 ## Build on Windows
 

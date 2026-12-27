@@ -5,6 +5,8 @@
  <uses-feature android:glEsVersion="0x00030001"/>
  <uses-feature android:name="oculus.software.overlay_keyboard" android:required="false"/>
  <uses-feature android:name="com.oculus.feature.VIRTUAL_KEYBOARD" android:required="false"/>
+ <uses-feature android:name="com.oculus.feature.RENDER_MODEL" android:required="false"/>
+ <uses-permission android:name="com.oculus.permission.RENDER_MODEL"/>
  <queries>
   <package android:name="com.oculus.vrshell"/>
   <package android:name="com.android.settings"/>
@@ -26,8 +28,9 @@
     <category android:name="android.intent.category.LAUNCHER"/>
    </intent-filter>
   </activity>
-  <activity android:name=".SpatialPanel" android:exported="false" android:resizeableActivity="true" android:taskAffinity="io.github.n0valid.simpl3vr.spatialpanel"/>
-  <activity android:name=".Immersive" android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen" android:launchMode="singleTask" android:taskAffinity="io.github.n0valid.simpl3vr.immersive" android:configChanges="screenSize|screenLayout|orientation|keyboardHidden|keyboard|navigation|uiMode" android:exported="true">
+  <activity android:name=".SpatialPanel" android:exported="true" android:resizeableActivity="true"
+      android:allowEmbedded="true" android:configChanges="screenSize|smallestScreenSize|screenLayout|orientation"/>
+  <activity android:name=".Immersive" android:screenOrientation="landscape" android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen" android:launchMode="singleTask" android:taskAffinity="io.github.n0valid.simpl3vr.immersive" android:configChanges="screenSize|screenLayout|orientation|keyboardHidden|keyboard|navigation|touchscreen|uiMode" android:exported="true">
    <intent-filter>
     <action android:name="android.intent.action.MAIN"/>
     <category android:name="com.oculus.intent.category.VR"/>

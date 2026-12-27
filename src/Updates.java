@@ -8,7 +8,7 @@ final class Updates {
     static boolean newer(String tag){
         if(!tag.matches("v[0-9]{1,8}\\.[0-9]{1,8}\\.[0-9]{1,8}"))return false;
         String[] parts=tag.substring(1).split("\\.");
-        int[] current={0,4,1};
+        int[] current={0,5,0};
         for(int i=0;i<3;i++){
             int n=Integer.parseInt(parts[i]);
             if(n!=current[i])return n>current[i];
@@ -24,7 +24,7 @@ final class Updates {
     static Updates latest() throws Exception {
         HttpURLConnection conn=(HttpURLConnection)new URL("https://api.github.com/repos/N0VALID/SIMPL3-VR/releases/latest").openConnection();
         try{
-            conn.setRequestProperty("User-Agent","SIMPL3-VR/0.4.1");
+            conn.setRequestProperty("User-Agent","SIMPL3-VR/0.5.0");
             conn.setUseCaches(false);
             conn.setConnectTimeout(8000);conn.setReadTimeout(10000);
             if(conn.getResponseCode()==404)return null;
@@ -56,7 +56,7 @@ final class Updates {
         HttpURLConnection conn=(HttpURLConnection)new URL(url).openConnection();
         try{
             conn.setConnectTimeout(12000);conn.setReadTimeout(20000);
-            conn.setRequestProperty("User-Agent","SIMPL3-VR/0.4.1");
+            conn.setRequestProperty("User-Agent","SIMPL3-VR/0.5.0");
             conn.setRequestProperty("Accept-Encoding","identity");
             if(conn.getResponseCode()!=200||!"https".equals(conn.getURL().getProtocol()))throw new IOException();
             java.security.MessageDigest hash=java.security.MessageDigest.getInstance("SHA-256");
