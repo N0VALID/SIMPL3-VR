@@ -7,17 +7,26 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import com.meta.spatial.core.*
+import com.meta.spatial.runtime.ButtonBits
 import com.meta.spatial.runtime.ReferenceSpace
+import com.meta.spatial.runtime.SessionState
 import com.meta.spatial.toolkit.*
+import com.meta.spatial.vr.LocomotionSystem
 import com.meta.spatial.vr.VRFeature
 import com.meta.spatial.vr.VrInputSystemType
 import java.lang.ref.WeakReference
+import java.util.concurrent.atomic.AtomicBoolean
 
 /** Runs inside the Quest compositor, separate from the Home task. */
 class Immersive : AppSystemActivity() {
     private val ui = Handler(Looper.getMainLooper())
-    private var libraryReady = false
-    private var leaving = false
+    @Volatile private var libraryReady = false
+    @Volatile private var leaving = false
+    @Volatile private var focused = false
+    @Volatile private var lastTick = 0L
+    private val resetRequested = AtomicBoolean()
+    private val motion = RoomMotion()
+    private var movementFailed = false
     private val startupDeadline = Runnable {
         if (!libraryReady && !leaving && !isFinishing && !isDestroyed) {
             VrStatus.step(this, "Timed out waiting for the VR library")
@@ -39,6 +48,9 @@ class Immersive : AppSystemActivity() {
             val owner = current.get() ?: return false
             owner.returnHome()
             return true
+        }
+        @JvmStatic fun resetView() {
+            current.get()?.resetRequested?.set(true)
         }
     }
 
@@ -66,6 +78,7 @@ class Immersive : AppSystemActivity() {
     }
 
     override fun onPause() {
+        lastTick = 0L
         ui.removeCallbacks(startupDeadline)
         super.onPause()
     }
@@ -111,6 +124,8 @@ class Immersive : AppSystemActivity() {
 
     private fun createLibrary() {
         VrStatus.step(this,"Creating VR scene")
+        // This room has no teleport surface. Keep the SDK's panel rays and handle sticks here.
+        systemManager.tryFindSystem<LocomotionSystem>()?.enableLocomotion(false)
         scene.setReferenceSpace(ReferenceSpace.LOCAL)
         scene.setViewOrigin(0f,0f,0f,0f)
         scene.enableHolePunching(true)
@@ -124,6 +139,85 @@ class Immersive : AppSystemActivity() {
         ))
         VrStatus.step(this,"Opening embedded library")
         Entity.create(listOf(Panel(LIBRARY), Transform(Pose(Vector3(0f,-0.08f,1.65f)))))
+    }
+
+    override fun onSessionStateChanged(state: SessionState) {
+        super.onSessionStateChanged(state)
+        focused = state == SessionState.FOCUSED
+        lastTick = 0L
+    }
+
+    override fun onRecenter(isUserInitiated: Boolean) {
+        super.onRecenter(isUserInitiated)
+        resetRequested.set(true)
+    }
+
+    override fun onSceneTick() {
+        super.onSceneTick()
+        if (!libraryReady || !focused || leaving) return
+        try {
+            // Only touch the scene on its own thread, including requests from the Android panel.
+            if (resetRequested.getAndSet(false)) {
+                scene.setViewOrigin(0f, 0f, 0f, 0f)
+                lastTick = 0L
+                return
+            }
+            if (!movementFailed) moveViewer()
+        } catch (error: RuntimeException) {
+            // Leave the library usable if the headset cannot provide controller data.
+            movementFailed = true
+            VrStatus.failure(this, error)
+        }
+    }
+
+    private fun buttons(hand: Entity): Int {
+        if (hand == Entity.nullEntity()) return 0
+        val controller = hand.tryGetComponent<Controller>() ?: return 0
+        return try {
+            if (controller.isActive && controller.type == ControllerType.CONTROLLER)
+                controller.buttonState else 0
+        } finally {
+            controller.recycle()
+        }
+    }
+
+    private fun moveViewer() {
+        val avatar = systemManager.tryFindSystem<PlayerBodyAttachmentSystem>()
+            ?.tryGetLocalPlayerAvatarBody() ?: return
+        val down = try {
+            buttons(avatar.leftHand) or buttons(avatar.rightHand)
+        } finally {
+            avatar.recycle()
+        }
+        fun held(mask: Int) = (down and mask) != 0
+        val now = System.nanoTime()
+        val prev = lastTick
+        lastTick = now
+        val side = held(ButtonBits.ButtonThumbLR).compareTo(held(ButtonBits.ButtonThumbLL))
+        val ahead = held(ButtonBits.ButtonThumbLU).compareTo(held(ButtonBits.ButtonThumbLD))
+        val turn = held(ButtonBits.ButtonThumbRR).compareTo(held(ButtonBits.ButtonThumbRL))
+        val center = held(ButtonBits.ButtonY)
+        if (prev == 0L) motion.requireNeutral()
+        if (!motion.ready(side, ahead, turn, center)) return
+        if (center) {
+            scene.setViewOrigin(0f, 0f, 0f, 0f)
+            motion.requireNeutral()
+            return
+        }
+        val degrees = motion.snapTurn(turn)
+        if (degrees != 0) {
+            scene.updateViewOrigin(0f, degrees.toFloat())
+            return
+        }
+        if (side == 0 && ahead == 0) return
+        // Use the scene origin for translation. The viewer pose also includes
+        // physical head motion, which must not accumulate on every frame.
+        val origin = scene.getViewOrigin()
+        val forward = scene.getViewerPose().forward()
+        val seconds = (now - prev) / 1_000_000_000f
+        if (motion.step(origin.x, origin.z, forward.x, forward.z, side, ahead, seconds)) {
+            scene.setViewOrigin(motion.nextX, origin.y, motion.nextZ)
+        }
     }
 
     private fun returnHome() {

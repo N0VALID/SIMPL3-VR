@@ -80,7 +80,10 @@ public class LauncherTest {
         assertNotNull(menu);assertNotNull(shortcut);
         assertEquals(menu.getLayoutParams().width,shortcut.getLayoutParams().width);
         ViewGroup brand=(ViewGroup)find(app.root,"SIMPL3 VR").getParent();
-        assertTrue(brand.getChildAt(1) instanceof TextClock);
+        ViewGroup time=(ViewGroup)brand.getChildAt(1);
+        assertTrue(time.getChildAt(0) instanceof TextClock);
+        assertTrue(time.getChildAt(1) instanceof BatteryWidget);
+        assertTrue(brand.getChildAt(2) instanceof WeatherWidget);
         shortcut.performClick();
         Browser b=app.browser;
         assertNotNull(b);

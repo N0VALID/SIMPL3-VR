@@ -2,7 +2,7 @@
 
 A Quest 3 launcher with Home panel and immersive VR modes. This version requires Android 14 (API 34) and targets Horizon OS 69 or later.
 
-[Download the latest signed APK](https://github.com/N0VALID/SIMPL3-VR/releases/latest) · v0.5.0
+[Download the latest signed APK](https://github.com/N0VALID/SIMPL3-VR/releases/latest) · v0.6.0
 The APK has been compiled and signature-checked. On-headset testing is pending.
 
 ## First install
@@ -14,15 +14,18 @@ The APK has been compiled and signature-checked. On-headset testing is pending.
 
 ## Enter VR
 
-Open **Menu → Enter immersive VR** to switch to a curved library in a dark scene. Use the Quest controllers to point and select. Select **Menu → Return to Home panel** to switch back. Changing modes opens a new activity, so finish downloads first and expect any open browser page to close.
+Open **Menu → Enter immersive VR** to switch to a curved library in a dark scene. Point and select with the trigger. Push the left stick to move in the direction you’re facing or strafe. Flick the right stick sideways to turn 30° at a time. Use up and down to scroll. Press **Y** or choose **Menu → Recenter view** to return to the starting view. Let the sticks return to neutral after a system overlay. Select **Menu → Return to Home panel** to switch back. Changing modes opens a new activity, so finish downloads first and expect any open browser page to close.
 
 If the VR library fails to appear, the launcher attempts to return to the Home panel after 20 seconds of active VR startup. If the app stops entirely, reopen the Home panel. **Menu → SIMPL3 settings → VR startup report** shows the latest startup step and any recorded error or crash category. This information stays on your device.
 
-**Menu → Android settings** tries the standard Android settings activity and then the Quest system settings link. Availability depends on the OS. SIMPL3 settings controls the launcher itself.
+**Menu → Android settings** looks for the Android Settings app and its available settings activities. If the headset rejects those requests, SIMPL3 offers a separate button for **Quest settings**. You can also open Quest settings directly from Menu. **SIMPL3 settings** controls the launcher itself.
 
 ## Library controls
 
-- The clock under SIMPL3 VR uses the headset's time format. Open the browser directly below Menu.
+- The clock uses your headset’s time format. The battery icon beside it shows the headset charge and a bolt while charging. Open the browser directly below Menu.
+- Tap **Set weather** under the clock, search for a city and select the matching result. Tap the temperature for conditions, °C or °F, refresh, or to change or remove your city. An asterisk marks a saved reading awaiting an update.
+- **Menu → SIMPL3 settings → Return to SIMPL3 after closing a game** is off by default. Turn it on to leave the library behind a compatible app you launch from SIMPL3. Games with their own [Android task](https://developer.android.com/guide/components/activities/tasks-and-back-stack) can still exit to Quest Home. This setting cannot detect games opened elsewhere.
+- SIMPL3 messages wrap inside the app and stay longer for longer text. Tap a message to dismiss it. Horizon OS controls system notifications.
 - Titles without artwork have initial tiles below the **Apps without logos** divider. Sorting and search work inside both groups.
 
 - Tap a card for details and Launch. Enable quick launch in Settings to open directly and hold for details. Rename changes the library title locally. Meta Store search uses the original title. Quest controls which activities are visible and allowed to open.
@@ -36,7 +39,11 @@ The app icon uses the ASCII intro at 1.52 seconds. Choose **Menu → SIMPL3 sett
 
 ## Browser and display
 
-Select **Browser** below Menu to open the animated start page. Tap the star while viewing a website to pin it to the favorites bar. Tap a favorite to reopen it, or hold it to rename or remove it. Favorites are saved locally. Select **••• → Browser home** to see the animated logo again. **Menu → SIMPL3 settings → Reduce motion** keeps the background still.
+Select **Browser** below Menu to open the animated start page. The library and any open game details are hidden until you close the browser.
+
+Select **+** to open another tab, or hold a link and choose **Open in new tab**. Keep up to six tabs, each with its own navigation history. Use **×** to close one and **••• → Reopen closed tab** to reopen the last website closed during this browser session. Closing the browser clears the open tabs.
+
+Tap the star while viewing a website to pin it to the favorites bar. Tap a favorite to reopen it, or hold it to rename or remove it. Favorites are saved locally. Select **••• → Browser home** to see the animated logo again. **Menu → SIMPL3 settings → Reduce motion** keeps the background still.
 
 Use the address bar to search DuckDuckGo or visit HTTPS websites. The menu switches desktop and mobile views. Desktop view is the default. The integrated browser needs Android System WebView, and some websites can still require a supported browser or app. WebView may keep cookies and site storage. Download prompts use the system Download Manager for direct HTTPS links. Downloads that require a signed-in session may fail.
 
@@ -50,9 +57,11 @@ Use Menu → Download Storage → Save file to select a document through a compa
 
 ## Updates and privacy
 
-Library data stays on the headset. Automatic update alerts are on by default. The launcher checks GitHub on opening or resuming and every 15 minutes while active. Failed checks retry after two minutes while active. A newer release opens the Download / Later dialog automatically. Later suppresses repeated prompts for that version until you leave and reopen the launcher. You can disable alerts in Menu → SIMPL3 settings. No library data is sent. Manual checks are available in Settings.
+Weather is optional. The app sends your city search and the selected city’s coordinates to [Open-Meteo](https://open-meteo.com/) over HTTPS. It does not request GPS or a location permission. It saves your city and its latest reading locally, refreshing about every 30 minutes while the widget is visible. Weather data by Open-Meteo and place data by [GeoNames](https://www.geonames.org/) under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The free Open-Meteo API is for noncommercial use.
 
-A newer stable [release](https://github.com/N0VALID/SIMPL3-VR/releases) such as `v0.5.1` prompts you to download the versioned APK. SIMPL3 VR checks the GitHub asset digest, package ID, version and signing certificate before saving to Downloads. Keep the app running while the download completes. Use your headset APK installer to finish the update. The direct downloader is available from v0.3.0 onward.
+Library data stays on the headset. Automatic update alerts are on by default. The launcher checks GitHub on opening or resuming and every 15 minutes while active. Failed checks retry after two minutes while active. When a newer release is available, a popup appears inside the launcher with **Download** and **Later**. You can skip the intro to see it sooner. Later suppresses repeated prompts for that version until you leave and reopen the launcher. You can disable alerts in Menu → SIMPL3 settings. No library data is sent. Manual checks are available in Settings.
+
+The popup downloads the [release APK](https://github.com/N0VALID/SIMPL3-VR/releases) directly. SIMPL3 VR verifies its SHA-256 checksum, package ID, version and signing certificate before saving to Downloads. If the GitHub API is unavailable, the app checks the repository’s stable release link and reads the checksum from the matching tag. Keep the app running while the download completes. Use your headset APK installer to finish the update. The direct downloader is available from v0.3.0 onward.
 
 ## Tests
 
@@ -68,4 +77,4 @@ Use PowerShell 7, JDK 17, Gradle 8.14.3, Android SDK platform 35 and Build Tools
 
 The signed file is written to `build/SIMPL3-VR.apk`. Keep the original signing key and password backed up privately. A different key cannot update an existing install.
 
-For a release, increment versionCode and versionName in build.gradle, update the displayed version in Main.java and the version tuple and user agent in Updates.java. Rebuild, test on Quest, then stage the signed APK in dist using the existing filename pattern alongside matching release notes and a SHA-256 checksum. Pushing a new versioned APK to main triggers the release workflow. Keep private keys out of Git.
+For a release, increment versionCode and versionName in build.gradle, set `VERSION` in Updates.java and update the sample tags in the tests. Rebuild, test on Quest, then stage the signed APK in dist using the existing filename pattern alongside matching release notes and a SHA-256 checksum. Pushing a new versioned APK to main triggers the release workflow. Keep private keys out of Git.

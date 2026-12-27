@@ -124,7 +124,10 @@ public class Main extends Activity {
         downloads=new Downloads(this);stage=new FrameLayout(this);
         root=row(true); root.setBackground(new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{backdrop,BG,BG}));
         root.setPadding(dp(14),dp(10),dp(14),dp(8));
-        stage.addView(root); setContentView(stage);
+        workspace=new FrameLayout(this);
+        workspace.addView(root);
+        stage.addView(workspace);
+        setContentView(stage);
         LinearLayout header=row(false);
         LinearLayout brand=row(true);
         TextView home=label("SIMPL3 VR",20,ACCENT);
@@ -135,9 +138,13 @@ public class Main extends Activity {
         clock.setFormat24Hour("HH:mm");
         clock.setTextSize(14);clock.setTextColor(DIM);
         clock.setTypeface(Typeface.create("sans-serif-medium",0));
-        brand.addView(clock);
+        LinearLayout timeRow=row(false);
+        timeRow.addView(clock);
+        timeRow.addView(new BatteryWidget(this));
+        brand.addView(timeRow);
+        brand.addView(new WeatherWidget(this));
         brand.setOnClickListener(v->{search.setText("");select(0);});
-        add(header,brand,-2,54,0);
+        add(header,brand,-2,-2,0);
         search=new EditText(this);
         search.setHint("Search library"); search.setHintTextColor(DIM); search.setTextColor(WHITE);
         search.setSingleLine(); search.setTextSize(16); search.setBackground(shape(PANEL,16));
@@ -181,6 +188,7 @@ public class Main extends Activity {
             && !"Library displayed".equals(VrStatus.store(this).getString("stage",""))){
             toast("VR startup interrupted. See VR startup report in SIMPL3 settings.");
         }
+        if(state==null && full())toast("Left stick to move  •  Right stick to turn  •  Y to recenter");
         if(state==null && !getIntent().getBooleanExtra("transition",false) && prefs.getBoolean("intro",true)) Intro.show(stage);
     }
     protected void onResume(){
@@ -346,23 +354,39 @@ public class Main extends Activity {
         }
     }
     void launch(Entry e){
-        if(e.id.equals("com.android.settings")){systemSettings();return;}
+        if(browser!=null||updateDialog!=null)return;
+        if(e.id.equals(ANDROID_SETTINGS)){
+            if(!external(new Intent(e.intent)))systemSettings();
+            return;
+        }
+        boolean returnHome=prefs.getBoolean("returnHome",false);
         try{
-            startActivity(e.intent);
+            if(returnHome){
+                // Let Android return to our activity when a compatible title finishes.
+                // Some launch modes require their own task. Preserve the original intent.
+                Intent stacked=new Intent(e.intent);
+                stacked.removeFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
+                try{startActivity(stacked);}
+                catch(ActivityNotFoundException|SecurityException ex){startActivity(e.intent);}
+                closePage();
+                search.setText("");
+                select(0);
+            }else startActivity(e.intent);
             prefs.edit().putLong("last:"+e.id,System.currentTimeMillis()).putInt("count:"+e.id,prefs.getInt("count:"+e.id,0)+1).apply();
         }catch(RuntimeException ex){toast("Quest couldn't open "+e.name+". Try the system library.");}
     }
-    FrameLayout stage;
+    FrameLayout stage,workspace;
     ScrollView page;
     Downloads downloads;
     boolean copying;
     int filesToken;
     void closePage(){
-        if(page!=null){stage.removeView(page);page=null;}
+        if(page!=null){workspace.removeView(page);page=null;}
         root.setVisibility(View.VISIBLE);
     }
     public void onBackPressed(){
-        if(browser!=null)browser.back();
+        if(updateDialog!=null)dismissUpdate();
+        else if(browser!=null)browser.back();
         else if(page!=null)closePage();
         else if(section!=0)select(0);
         else super.onBackPressed();
@@ -375,7 +399,7 @@ public class Main extends Activity {
         root.setVisibility(View.INVISIBLE);
         page=new ScrollView(this);page.setBackgroundColor(BG);
         LinearLayout box=row(true);box.setPadding(dp(20),dp(16),dp(20),dp(20));
-        page.addView(box);stage.addView(page);
+        page.addView(box);workspace.addView(page);
         LinearLayout nav=row(false);
         add(nav,button("‹  Back",false,()->{closePage();appear(root,6);}),-2,48,0);
         add(nav,label("    "+title,17,ACCENT),0,-2,1);
@@ -395,6 +419,7 @@ public class Main extends Activity {
         return hero;
     }
     void details(Entry e){
+        if(browser!=null||updateDialog!=null)return;
         LinearLayout box=panel("SIMPL3 VR    /    "+(e.game()?"GAMES":"APPS"));
         LinearLayout hero=banner();
         add(hero,artwork(e,86),86,86,0);
@@ -444,12 +469,13 @@ public class Main extends Activity {
           }).setNegativeButton("Cancel",null).show();
     }
     void settings(){
-        LinearLayout box=panel("SETTINGS    /    v0.5.0");
+        LinearLayout box=panel("SETTINGS    /    v"+Updates.VERSION);
         themePicker(box);
         add(box,button(modeName(),false,this::toggleFull),-1,50,0);
-        String[] keys={"compact","intro","updates","quick","still"};
+        if(full())add(box,label("Left stick to move • Right stick to turn or scroll • Y to recenter",14,DIM),-1,-2,0);
+        String[] keys={"compact","intro","updates","quick","still","returnHome"};
         String[] labels={"Compact library cards","Play startup intro","Automatic update alerts",
-            "Quick launch   •   Hold a card for details","Reduce motion"};
+            "Quick launch   •   Hold a card for details","Reduce motion","Return to SIMPL3 after closing a game"};
         for(int i=0;i<keys.length;i++){
             String key=keys[i]; Switch toggle=new Switch(this);
             toggle.setText(labels[i]);toggle.setTextSize(16);toggle.setTextColor(WHITE);
@@ -463,7 +489,9 @@ public class Main extends Activity {
                 }
                 render();
             });
-            add(box,toggle,-1,57,0);
+            toggle.setMinimumHeight(dp(57));
+            add(box,toggle,-1,-2,0);
+            if(key.equals("returnHome"))add(box,label("For games opened here. Quest may take you Home when a game runs separately.",14,DIM),-1,-2,0);
         }
         add(box,button("Check for updates",true,()->check(true)),-1,52,0);
         if(VrStatus.store(this).contains("stage")){
@@ -541,7 +569,31 @@ public class Main extends Activity {
             }catch(Exception ex){runOnUiThread(()->{if(section==5&&token==filesToken)status.setText("Downloads unavailable");});}
         }).start();
     }
-    void toast(String msg){Toast.makeText(this,msg,Toast.LENGTH_LONG).show();}
+    TextView notice;
+    private final Runnable clearNotice=()->{
+        if(notice!=null){stage.removeView(notice);notice=null;}
+    };
+    void toast(String msg){
+        if(isFinishing()||isDestroyed())return;
+        alerts.removeCallbacks(clearNotice);
+        clearNotice.run();
+        notice=label(msg,16,WHITE);
+        notice.setGravity(Gravity.CENTER);
+        notice.setMaxWidth(dp(510));
+        notice.setLineSpacing(dp(2),1f);
+        notice.setPadding(dp(18),dp(13),dp(18),dp(13));
+        GradientDrawable chip=shape(PANEL,16);
+        chip.setStroke(dp(1),heroColor);
+        notice.setBackground(chip);
+        notice.setElevation(dp(6));
+        notice.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        notice.setOnClickListener(v->clearNotice.run());
+        FrameLayout.LayoutParams lp=new FrameLayout.LayoutParams(-2,-2,Gravity.BOTTOM|Gravity.CENTER_HORIZONTAL);
+        lp.setMargins(dp(16),dp(12),dp(16),dp(20));
+        stage.addView(notice,lp);
+        appear(notice,6);
+        alerts.postDelayed(clearNotice,Math.max(4200,Math.min(11000,90L*msg.length())));
+    }
     Browser browser;
     boolean receiving;
     boolean full(){return this instanceof SpatialPanel;}
@@ -582,17 +634,43 @@ public class Main extends Activity {
         if(!external(web.setPackage("com.oculus.browser"))&&!external(web.setPackage(null)))
             toast("No external browser available.");
     }
+    static final String ANDROID_SETTINGS="com.android.settings";
     void systemSettings(){
-        String action=android.provider.Settings.ACTION_SETTINGS;
-        if(external(new Intent(action).setPackage("com.android.settings")))return;
-        if(external(new Intent(action)))return;
-        if(!systemLink("systemux://settings",null))
-            toast("System settings unavailable. Open Quick Settings from the Quest menu.");
+        PackageManager pm=getPackageManager();
+        // An unscoped ACTION_SETTINGS can silently send people to Quest Settings.
+        // Use only launch activities the Android Settings package exposes.
+        Intent settings=new Intent(android.provider.Settings.ACTION_SETTINGS).setPackage(ANDROID_SETTINGS);
+        try{
+            Intent launch=pm.getLaunchIntentForPackage(ANDROID_SETTINGS);
+            if(launch!=null&&external(launch))return;
+            for(ResolveInfo match:pm.queryIntentActivities(settings,0)){
+                if(openAndroidSettings(match.activityInfo,settings))return;
+            }
+            // Some builds have no launcher icon for the standard Settings activity.
+            ComponentName stock=new ComponentName(ANDROID_SETTINGS,ANDROID_SETTINGS+".Settings");
+            if(openAndroidSettings(pm.getActivityInfo(stock,0),settings))return;
+        }catch(PackageManager.NameNotFoundException|SecurityException unavailable){
+            // Package visibility can differ from intent availability.
+        }
+        if(external(settings))return;
+        new AlertDialog.Builder(this).setTitle("Android settings unavailable")
+            .setMessage("This headset didn’t open Android Settings. You can open Quest Settings instead.")
+            .setPositiveButton("Quest settings",(d,i)->questSettings())
+            .setNegativeButton("Close",null).show();
+    }
+    private boolean openAndroidSettings(ActivityInfo a,Intent settings){
+        return a!=null&&ANDROID_SETTINGS.equals(a.packageName)&&a.exported&&a.enabled&&
+            (a.permission==null||checkSelfPermission(a.permission)==PackageManager.PERMISSION_GRANTED)&&
+            external(new Intent(settings).setClassName(a.packageName,a.name));
+    }
+    void questSettings(){
+        if(!systemLink("systemux://settings",null))toast("Open Quick Settings from the Quest menu.");
     }
     void menu(){
-        new AlertDialog.Builder(this).setItems(new String[]{
-            modeName(),"Download Storage","Android settings","SIMPL3 settings","Join our Discord","Refresh library"
-        },(d,i)->{
+        List<String> actions=new ArrayList<>(Arrays.asList(modeName(),"Download Storage","Android settings",
+            "SIMPL3 settings","Join our Discord","Refresh library","Quest settings"));
+        if(full())actions.add("Recenter view");
+        new AlertDialog.Builder(this).setItems(actions.toArray(new String[0]),(d,i)->{
             switch(i){
                 case 0:toggleFull();break;
                 case 1:select(5);break;
@@ -600,6 +678,8 @@ public class Main extends Activity {
                 case 3:settings();break;
                 case 4:discord();break;
                 case 5:refresh();break;
+                case 6:questSettings();break;
+                case 7:Immersive.resetView();break;
             }
         }).show();
     }
@@ -624,21 +704,42 @@ public class Main extends Activity {
             target.animate().scaleX(scale).scaleY(scale).setDuration(95).start();return false;
         });
     }
+    private void hideKeyboard(){
+        View focus=getCurrentFocus();
+        if(focus!=null)focus.clearFocus();
+        ((android.view.inputmethod.InputMethodManager)getSystemService(INPUT_METHOD_SERVICE))
+            .hideSoftInputFromWindow(stage.getWindowToken(),0);
+    }
     void browse(String url){
+        if(updateDialog!=null)return;
         try{
-            if(browser==null){browser=new Browser(this);stage.addView(browser);appear(browser,12);}
+            if(browser==null){
+                hideKeyboard();
+                browser=new Browser(this);
+                workspace.cancelPendingInputEvents();
+                workspace.setVisibility(View.INVISIBLE);
+                stage.addView(browser);
+                appear(browser,12);
+            }
             if(url!=null)browser.open(url);
         }catch(RuntimeException|LinkageError ex){
             closeBrowser();toast("Android WebView is unavailable on this headset.");
         }
     }
     void closeBrowser(){
-        if(browser!=null){stage.removeView(browser);browser.dispose();browser=null;}
+        if(browser!=null){
+            hideKeyboard();
+            stage.removeView(browser);
+            browser.dispose();
+            browser=null;
+            workspace.setVisibility(View.VISIBLE);
+        }
     }
     private final Handler alerts=new Handler(Looper.getMainLooper());
     private final Runnable poll=()->check(false);
     private boolean foreground,manualRequested;
-    private AlertDialog updateDialog;
+    FrameLayout updateDialog;
+    private int savedFocusMode;
     private String offeredTag;
     private boolean automatic(){return prefs.getBoolean("updates",true);}
     private void schedule(boolean retry){
@@ -647,7 +748,8 @@ public class Main extends Activity {
     }
     protected void onDestroy(){
         alerts.removeCallbacks(poll);
-        if(updateDialog!=null)updateDialog.dismiss();
+        alerts.removeCallbacks(clearNotice);
+        dismissUpdate();
         closeBrowser();super.onDestroy();
     }
     protected void onPause(){
@@ -670,6 +772,9 @@ public class Main extends Activity {
         if(checking)return;
         checking=true;
         alerts.removeCallbacks(poll);
+        fetchUpdate();
+    }
+    void fetchUpdate(){
         new Thread(()->{
             try{
                 Updates result=Updates.latest();
@@ -677,7 +782,7 @@ public class Main extends Activity {
             }catch(Exception error){runOnUiThread(()->finishCheck(null,true));}
         },"SIMPL3 release check").start();
     }
-    private void finishCheck(Updates release,boolean failed){
+    void finishCheck(Updates release,boolean failed){
         checking=false;
         boolean manual=manualRequested;
         manualRequested=false;
@@ -688,25 +793,75 @@ public class Main extends Activity {
         if(release==null){if(manual)toast("You're up to date.");return;}
         if(updateDialog!=null||receiving||(!manual&&release.tag.equals(offeredTag)))return;
         offeredTag=release.tag;
-        updateDialog=new AlertDialog.Builder(this).setTitle("New update available")
-            .setMessage("SIMPL3 VR "+release.tag)
-            .setNegativeButton("Later",null)
-            .setPositiveButton("Download",(d,i)->receive(release))
-            .setOnDismissListener(d->updateDialog=null).create();
-        updateDialog.show();
+        String detail="SIMPL3 VR "+release.tag;
+        if(release.size>0)detail+=String.format(Locale.getDefault(),"    •    %.1f MB",release.size/1e6);
+        showUpdate("New update available",detail,null,"Later","Download",()->receive(release));
+    }
+    void dismissUpdate(){
+        if(updateDialog==null)return;
+        stage.removeView(updateDialog);
+        updateDialog=null;
+        ViewGroup content=browser==null?workspace:browser;
+        content.setDescendantFocusability(savedFocusMode);
+        content.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_AUTO);
+        content.setVisibility(View.VISIBLE);
+    }
+    // Render inside the panel so the notice also appears on Quest's embedded display.
+    private TextView showUpdate(String title,String detail,View extra,String cancel,String action,Runnable accept){
+        dismissUpdate();
+        clearNotice.run();
+        hideKeyboard();
+        ViewGroup content=browser==null?workspace:browser;
+        savedFocusMode=content.getDescendantFocusability();
+        content.setDescendantFocusability(ViewGroup.FOCUS_BLOCK_DESCENDANTS);
+        content.cancelPendingInputEvents();
+        content.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
+        updateDialog=new FrameLayout(this);
+        updateDialog.setBackgroundColor(0xc9000000);
+        updateDialog.setClickable(true);
+        updateDialog.setFocusableInTouchMode(true);
+        updateDialog.setAccessibilityPaneTitle(title);
+        updateDialog.setOnGenericMotionListener((v,e)->true);
+        ScrollView surface=new ScrollView(this){
+            @Override protected void onMeasure(int width,int height){
+                super.onMeasure(MeasureSpec.makeMeasureSpec(Math.min(dp(420),MeasureSpec.getSize(width)),MeasureSpec.EXACTLY),height);
+            }
+        };
+        surface.setBackground(shape(PANEL,22));
+        LinearLayout box=row(true);
+        box.setPadding(dp(18),dp(18),dp(18),dp(16));
+        TextView heading=label(title,22,WHITE);
+        heading.setAccessibilityHeading(true);
+        add(box,heading,-1,-2,0);
+        if(detail!=null)add(box,label(detail,16,DIM),-1,-2,0);
+        if(extra!=null)add(box,extra,-1,-2,0);
+        LinearLayout buttons=row(false);
+        buttons.setPadding(0,dp(10),0,0);
+        if(cancel!=null)add(buttons,button(cancel,false,this::dismissUpdate),0,50,1);
+        if(action!=null)add(buttons,button(action,true,()->{dismissUpdate();accept.run();}),0,50,1);
+        box.addView(buttons);
+        surface.addView(box);
+        FrameLayout.LayoutParams lp=new FrameLayout.LayoutParams(-2,-2,Gravity.CENTER);
+        lp.setMargins(dp(12),dp(12),dp(12),dp(12));
+        updateDialog.addView(surface,lp);
+        int at=stage.getChildCount();
+        if(at>0 && stage.getChildAt(at-1) instanceof Intro)at--;
+        stage.addView(updateDialog,at);
+        updateDialog.requestFocus();
+        appear(surface,6);
+        return heading;
     }
     void receive(Updates release){
         if(receiving)return;
         receiving=true;
         ProgressBar meter=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);
         meter.setPadding(dp(22),dp(16),dp(22),dp(16));
-        AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Downloading "+release.tag)
-            .setView(meter).setNegativeButton("Background",null).show();
+        TextView heading=showUpdate("Downloading "+release.tag,null,meter,"Background",null,null);
         new Thread(()->{
             boolean ok;
             try{
                 release.download(getApplicationContext(),p->runOnUiThread(()->{
-                    meter.setProgress(p);if(p==100)dialog.setTitle("Verifying APK…");
+                    meter.setProgress(p);if(p==100)heading.setText("Verifying APK…");
                 }));
                 ok=true;
             }catch(Exception ex){ok=false;}
@@ -714,10 +869,9 @@ public class Main extends Activity {
             runOnUiThread(()->{
                 receiving=false;
                 if(isDestroyed()||isFinishing())return;
-                dialog.dismiss();
-                new AlertDialog.Builder(this).setTitle(success?"Update downloaded":"Download failed")
-                    .setMessage(success?"Open "+release.name+" in Downloads with your APK installer.":"Couldn't download or verify the APK. Check your connection and available space, then try again.")
-                    .setPositiveButton("OK",null).show();
+                showUpdate(success?"Update downloaded":"Download failed",
+                    success?"Open "+release.name+" in Downloads with your APK installer.":"Couldn't download or verify the APK. Check your connection and available space, then try again.",
+                    null,"OK",null,null);
             });
         }).start();
     }
