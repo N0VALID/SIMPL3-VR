@@ -46,9 +46,14 @@ final class Downloads {
     }
     void copy(Uri source,boolean restore) throws IOException {
         if(!"content".equals(source.getScheme()))throw new IOException();
+        write(source,null,filename(source),resolver.getType(source),restore);
+    }
+    void publish(File file,String name) throws IOException {
+        write(null,file,name,"application/vnd.android.package-archive",true);
+    }
+    private void write(Uri source,File file,String name,String type,boolean restore) throws IOException {
         ContentValues values=new ContentValues();
-        values.put(DISPLAY_NAME,filename(source));
-        String type=resolver.getType(source);
+        values.put(DISPLAY_NAME,name);
         values.put(MIME_TYPE,type==null?"application/octet-stream":type);
         values.put(RELATIVE_PATH,restore?ROOT:DIR);
         values.put(IS_PENDING,1);
@@ -56,7 +61,7 @@ final class Downloads {
         if(target==null)throw new IOException();
         boolean done=false;
         try{
-            try(InputStream in=resolver.openInputStream(source);
+            try(InputStream in=file==null?resolver.openInputStream(source):new FileInputStream(file);
                 OutputStream out=resolver.openOutputStream(target,"w")){
                 if(in==null || out==null)throw new IOException();
                 byte[] buffer=new byte[65536];

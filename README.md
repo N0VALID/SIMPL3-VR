@@ -2,7 +2,7 @@
 
 A lightweight Android panel launcher for Meta Quest 3. Open it from Unknown Sources. Quest Home stays in place.
 
-[Download the latest signed APK](https://github.com/N0VALID/SIMPL3-VR/releases/latest) · v0.2.0  
+[Download the latest signed APK](https://github.com/N0VALID/SIMPL3-VR/releases/latest) · v0.3.0
 The APK has been compiled and signature-checked. On-headset testing is pending.
 
 ## First install
@@ -19,6 +19,14 @@ The APK has been compiled and signature-checked. On-headset testing is pending.
 - Tap a star to save a favorite. Open details to move a title between Games and Apps if Android's category is missing or inaccurate.
 - Recent tracks launches through this panel. Settings has compact cards, a startup animation switch and update checks. Tap the intro to skip.
 
+## Browser and display
+
+Open Browser to search DuckDuckGo or visit HTTPS websites. The menu switches desktop and mobile views. Desktop view is the default. The integrated browser needs Android System WebView, and some websites can still require a supported browser or app. WebView may keep cookies and site storage. Download prompts use the system Download Manager for direct HTTPS links. Downloads that require a signed-in session may fail.
+
+Use **Join our Discord** in Settings or on the browser home screen to open the [community invite](https://discord.gg/2Pt29fCeEE). The button opens the invitation and leaves joining up to you.
+
+Fullscreen requests hidden Android system bars within the current Quest panel. Quest controls the outer panel size. Tap the animated ASCII intro to skip, or use Settings to replay or disable it.
+
 ## Download Storage
 
 Use Files → Save file to select a document through a compatible headset picker. Copies are visible in Downloads/SIMPL3 VR. Restore makes another copy in Downloads. Both copies use headset space. These files have no cloud backup. Use the headset file manager to remove unwanted copies. File visibility and picker support vary by headset software.
@@ -27,7 +35,7 @@ Use Files → Save file to select a document through a compatible headset picker
 
 Library data stays on the headset. With checks enabled, the app contacts the public GitHub Releases API on opening, at most once per process and with six hours between successful automatic checks. No library data is sent. Manual checks are available in Settings.
 
-A newer stable [release](https://github.com/N0VALID/SIMPL3-VR/releases) tagged like `v0.2.1` triggers an in-app alert linking to GitHub. Commits alone do not trigger alerts. Install the new signed APK over the existing app through SideQuest to keep preferences.
+A newer stable [release](https://github.com/N0VALID/SIMPL3-VR/releases) such as `v0.3.1` prompts you to download the versioned APK. SIMPL3 VR checks the GitHub asset digest, package ID, version and signing certificate before saving to Downloads. Keep the app running while the download completes. Use your headset APK installer to finish the update. The direct downloader is available from v0.3.0 onward.
 
 ## Build on Windows
 

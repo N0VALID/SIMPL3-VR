@@ -81,6 +81,7 @@ public class Main extends Activity {
         search.setSingleLine(); search.setTextSize(16); search.setBackground(shape(PANEL,16));
         search.setPadding(dp(16),0,dp(12),0);
         add(header,search,0,50,1);
+        add(header,button("Browser",false,()->browse(null)),-2,50,0);
         add(header,button("Settings",false,this::settings),-2,50,0);
         add(root,header,-1,-2,0);
         tabs=row(false);
@@ -93,6 +94,9 @@ public class Main extends Activity {
             order.setText(sorts[sort]+"  ↓"); render();
         });
         add(sub,order,-2,46,0);
+        fullscreen=button("Fullscreen",false,this::toggleFull);
+        add(sub,fullscreen,-2,46,0);
+        stage.post(this::applyFull);
         add(sub,button("Files",false,()->select(5)),-2,46,0);
         add(sub,button("Refresh",false,this::refresh),-2,46,0);
         add(root,sub,-1,-2,0);
@@ -108,7 +112,7 @@ public class Main extends Activity {
         if(state==null && prefs.getBoolean("intro",true)) Intro.show(stage);
     }
     protected void onResume(){
-        super.onResume(); refresh();
+        super.onResume(); if(browser!=null)browser.web.onResume(); refresh();
         if(!checked && prefs.getBoolean("updates",true) &&
           System.currentTimeMillis()-prefs.getLong("check",0)>21600000L){
             checked=true; check(false);
@@ -149,6 +153,7 @@ public class Main extends Activity {
             final int n=i;
             add(tabs,button(sections[i],section==i,()->select(n)),-2,48,0);
         }
+        add(tabs,button("Join our Discord",false,()->browse(Browser.DISCORD)),-2,48,0);
         render();
     }
     void render(){
@@ -216,7 +221,8 @@ public class Main extends Activity {
         root.setVisibility(View.VISIBLE);
     }
     public void onBackPressed(){
-        if(page!=null)closePage();
+        if(browser!=null)browser.back();
+        else if(page!=null)closePage();
         else if(section!=0)select(0);
         else super.onBackPressed();
     }
@@ -275,8 +281,7 @@ public class Main extends Activity {
         add(box,label(bio.isEmpty()?"This app didn't include a description. Search the Meta Store for its listing.":bio,16,WHITE),-1,-2,0);
         add(box,button("Search Meta Store  ↗",false,()->{
             Uri uri=Uri.parse("https://www.meta.com/experiences/search/").buildUpon().appendQueryParameter("q",e.original).build();
-            try{startActivity(new Intent(Intent.ACTION_VIEW,uri));}
-            catch(RuntimeException ex){toast("No browser available.");}
+            browse(uri.toString());
         }),-1,48,0);
         long last=e.last();
         add(box,label(last==0?"No launches yet":"Last opened   "+java.text.DateFormat.getDateTimeInstance(2,3).format(new Date(last))
@@ -301,7 +306,10 @@ public class Main extends Activity {
           }).setNegativeButton("Cancel",null).show();
     }
     void settings(){
-        LinearLayout box=panel("SETTINGS    /    v0.2.0");
+        LinearLayout box=panel("SETTINGS    /    v0.3.0");
+        add(box,button("Join our Discord",true,()->browse(Browser.DISCORD)),-1,52,0);
+        TextView mode=button(full()?"Exit fullscreen":"Fullscreen",false,()->{toggleFull();settings();});
+        add(box,mode,-1,52,0);
         String[] keys={"compact","intro","updates","quick","still"};
         String[] labels={"Compact library cards","Play startup intro","Check GitHub on opening",
             "Quick launch   •   Hold a card for details","Reduce panel motion"};
@@ -385,24 +393,85 @@ public class Main extends Activity {
         }).start();
     }
     void toast(String msg){Toast.makeText(this,msg,Toast.LENGTH_LONG).show();}
+    Browser browser;
+    TextView fullscreen;
+    boolean receiving;
+    boolean full(){return prefs.getBoolean("fullscreen",false);}
+    void toggleFull(){prefs.edit().putBoolean("fullscreen",!full()).apply();applyFull();}
+    void applyFull(){
+        fullscreen.setText(full()?"Exit fullscreen":"Fullscreen");
+        if(Build.VERSION.SDK_INT>=30){
+            WindowInsetsController controller=getWindow().getInsetsController();
+            if(controller!=null){
+                controller.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+                if(full())controller.hide(WindowInsets.Type.systemBars());
+                else controller.show(WindowInsets.Type.systemBars());
+            }
+        }else{
+            getWindow().getDecorView().setSystemUiVisibility(full()?
+                View.SYSTEM_UI_FLAG_FULLSCREEN|View.SYSTEM_UI_FLAG_HIDE_NAVIGATION|View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY:0);
+        }
+    }
+    public void onWindowFocusChanged(boolean focused){
+        super.onWindowFocusChanged(focused);
+        if(focused&&fullscreen!=null)applyFull();
+    }
+    void browse(String url){
+        try{
+            if(browser==null){browser=new Browser(this);stage.addView(browser);}
+            if(url!=null)browser.open(url);
+        }catch(RuntimeException|LinkageError ex){
+            closeBrowser();toast("Android WebView is unavailable on this headset.");
+        }
+    }
+    void closeBrowser(){
+        if(browser!=null){stage.removeView(browser);browser.dispose();browser=null;}
+    }
+    protected void onDestroy(){closeBrowser();super.onDestroy();}
+    protected void onPause(){if(browser!=null)browser.web.onPause();super.onPause();}
     void check(boolean manual){
-        if(checking){if(manual)toast("Checking GitHub…");return;}
+        if(checking||receiving){if(manual)toast("Update in progress…");return;}
         checking=true;
         new Thread(()->{
-            String result=Updates.latest();
+            try{
+                Updates result=Updates.latest();
+                runOnUiThread(()->{
+                    checking=false;
+                    if(isFinishing()||isDestroyed())return;
+                    prefs.edit().putLong("check",System.currentTimeMillis()).apply();
+                    if(result==null){if(manual)toast("You're up to date.");return;}
+                    if(!manual&&!prefs.getBoolean("updates",true))return;
+                    new AlertDialog.Builder(this).setTitle("New update available")
+                      .setMessage("SIMPL3 VR "+result.tag)
+                      .setNegativeButton("Later",null)
+                      .setPositiveButton("Download",(d,i)->receive(result)).show();
+                });
+            }catch(Exception error){runOnUiThread(()->{checking=false;if(manual)toast("Couldn't check GitHub. Try again later.");});}
+        }).start();
+    }
+    void receive(Updates release){
+        if(receiving)return;
+        receiving=true;
+        ProgressBar meter=new ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal);
+        meter.setPadding(dp(22),dp(16),dp(22),dp(16));
+        AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Downloading "+release.tag)
+            .setView(meter).setNegativeButton("Background",null).show();
+        new Thread(()->{
+            boolean ok;
+            try{
+                release.download(getApplicationContext(),p->runOnUiThread(()->{
+                    meter.setProgress(p);if(p==100)dialog.setTitle("Verifying APK…");
+                }));
+                ok=true;
+            }catch(Exception ex){ok=false;}
+            boolean success=ok;
             runOnUiThread(()->{
-                checking=false;
-                if(isFinishing()||isDestroyed())return;
-                if(result==null){if(manual)toast("Couldn't check GitHub. Try again later.");return;}
-                prefs.edit().putLong("check",System.currentTimeMillis()).apply();
-                if(result.isEmpty()){if(manual)toast("No newer stable release found.");return;}
-                if(!manual&&!prefs.getBoolean("updates",true))return;
-                new AlertDialog.Builder(this).setTitle("SIMPL3 VR "+result+" is available")
-                  .setMessage("Open the GitHub release for the new APK and install instructions.")
-                  .setNegativeButton("Later",null).setPositiveButton("View release",(d,i)->{
-                      try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse("https://github.com/N0VALID/SIMPL3-VR/releases/tag/"+result)));}
-                      catch(ActivityNotFoundException ex){toast("Open N0VALID/SIMPL3-VR releases on your PC.");}
-                  }).show();
+                receiving=false;
+                if(isDestroyed()||isFinishing())return;
+                dialog.dismiss();
+                new AlertDialog.Builder(this).setTitle(success?"Update downloaded":"Download failed")
+                    .setMessage(success?"Open "+release.name+" in Downloads with your APK installer.":"Couldn't download or verify the APK. Check your connection and available space, then try again.")
+                    .setPositiveButton("OK",null).show();
             });
         }).start();
     }
