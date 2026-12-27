@@ -8,7 +8,7 @@ final class Updates {
     static boolean newer(String tag){
         if(!tag.matches("v[0-9]{1,8}\\.[0-9]{1,8}\\.[0-9]{1,8}"))return false;
         String[] parts=tag.substring(1).split("\\.");
-        int[] current={0,1,0};
+        int[] current={0,2,0};
         for(int i=0;i<3;i++){
             int n=Integer.parseInt(parts[i]);
             if(n!=current[i])return n>current[i];
@@ -19,7 +19,7 @@ final class Updates {
         HttpURLConnection conn=null;
         try{
             conn=(HttpURLConnection)new URL("https://api.github.com/repos/N0VALID/SIMPL3-VR/releases/latest").openConnection();
-            conn.setRequestProperty("User-Agent","SIMPL3-VR/0.1.0");
+            conn.setRequestProperty("User-Agent","SIMPL3-VR/0.2.0");
             conn.setConnectTimeout(6000);conn.setReadTimeout(6000);
             if(conn.getResponseCode()==404)return "";
             if(conn.getResponseCode()!=200)return null;
