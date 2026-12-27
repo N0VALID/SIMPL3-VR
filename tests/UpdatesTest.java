@@ -12,7 +12,7 @@ import static org.junit.Assert.*;
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk=34)
 public class UpdatesTest {
-    static final String TAG="v0.6.1";
+    static final String TAG="v0.6.2";
     static final String APK="SIMPL3-VR-"+TAG+".apk";
     static final String URL=Updates.REPO+TAG+"/"+APK;
     static final String RAW=Updates.RAW+TAG+"/dist/"+TAG+".sha256";
@@ -80,7 +80,8 @@ public class UpdatesTest {
         assertNull(Updates.latest(source));
         assertFalse(Updates.newer("v0.5.0"));
         assertFalse(Updates.newer("v0.6.0"));
-        assertFalse(Updates.newer("v0.6.1-beta"));
+        assertFalse(Updates.newer("v"+Updates.VERSION));
+        assertFalse(Updates.newer("v0.6.2-beta"));
         assertTrue(Updates.newer("v0.10.0"));
     }
     @Test public void rejectInvalidMetadataOrOversize(){

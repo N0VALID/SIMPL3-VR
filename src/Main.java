@@ -140,7 +140,10 @@ public class Main extends Activity {
         clock.setTypeface(Typeface.create("sans-serif-medium",0));
         LinearLayout timeRow=row(false);
         timeRow.addView(clock);
-        timeRow.addView(new BatteryWidget(this));
+        BatteryWidget battery=new BatteryWidget(this);
+        battery.setOnClickListener(v->QuestControls.show(this));
+        battery.setTooltipText("Meta settings");
+        timeRow.addView(battery);
         brand.addView(timeRow);
         brand.addView(new WeatherWidget(this));
         brand.setOnClickListener(v->{search.setText("");select(0);});
@@ -153,22 +156,41 @@ public class Main extends Activity {
         TextView more=button("Menu  ☰",false,this::menu);
         add(header,more,106,50,0);
         add(root,header,-1,-2,0);
-        LinearLayout nav=row(false);
+        // Reflow the controls instead of squeezing the library tabs off a narrow panel.
+        LinearLayout nav=new LinearLayout(this){
+            @Override protected void onMeasure(int width,int height){
+                boolean narrow=MeasureSpec.getSize(width)<dp(660);
+                setOrientation(narrow?VERTICAL:HORIZONTAL);
+                LinearLayout.LayoutParams tabs=(LinearLayout.LayoutParams)getChildAt(0).getLayoutParams();
+                tabs.width=narrow?-1:0;
+                tabs.weight=narrow?0:1;
+                super.onMeasure(width,height);
+            }
+        };
+        nav.setGravity(Gravity.CENTER_VERTICAL|Gravity.END);
         tabs=row(false);
         HorizontalScrollView strip=new HorizontalScrollView(this);strip.addView(tabs);
         strip.setHorizontalScrollBarEnabled(false);
         add(nav,strip,0,-2,1);
+        LinearLayout tools=row(false);
         status=label("",13,DIM);
-        add(nav,status,-2,44,0);
+        add(tools,status,-2,44,0);
         order=button(sorts[sort]+" ↓",false,()->{
             sort=(sort+1)%3;prefs.edit().putInt("sort",sort).apply();
             order.setText(sorts[sort]+" ↓"); render();appear(body,7);
         });
         order.setBackground(null);order.setTextColor(DIM);
-        add(nav,order,-2,46,0);
+        add(tools,order,-2,46,0);
+        TextView desktopKey=button("RustDesk",false,this::rustDesk);
+        desktopKey.setTextColor(ACCENT);
+        add(tools,desktopKey,106,46,0);
         TextView webKey=button("Browser",false,()->browse(null));
         webKey.setTextColor(ACCENT);
-        add(nav,webKey,106,46,0);
+        add(tools,webKey,106,46,0);
+        HorizontalScrollView utilities=new HorizontalScrollView(this);
+        utilities.setHorizontalScrollBarEnabled(false);
+        utilities.addView(tools);
+        nav.addView(utilities,-2,-2);
         add(root,nav,-1,-2,0);
         View divider=new View(this);divider.setBackgroundColor(PANEL);add(root,divider,-1,1,0);
         scroll=new ScrollView(this); body=row(true); scroll.addView(body);
@@ -194,6 +216,7 @@ public class Main extends Activity {
     protected void onResume(){
         super.onResume(); if(browser!=null&&browser.web.getVisibility()==View.VISIBLE)browser.web.onResume(); refresh();
         foreground=true;
+        if(page instanceof RustDeskPanel)((RustDeskPanel)page).refreshClient();
         check(false);
     }
     // Resolve actual artwork, since loadIcon() silently substitutes the
@@ -381,7 +404,7 @@ public class Main extends Activity {
     boolean copying;
     int filesToken;
     void closePage(){
-        if(page!=null){workspace.removeView(page);page=null;}
+        if(page!=null){hideKeyboard();workspace.removeView(page);page=null;}
         root.setVisibility(View.VISIBLE);
     }
     public void onBackPressed(){
@@ -393,9 +416,7 @@ public class Main extends Activity {
     }
     LinearLayout panel(String title){
         closePage();
-        search.clearFocus();
-        ((android.view.inputmethod.InputMethodManager)getSystemService(INPUT_METHOD_SERVICE))
-            .hideSoftInputFromWindow(search.getWindowToken(),0);
+        hideKeyboard();
         root.setVisibility(View.INVISIBLE);
         page=new ScrollView(this);page.setBackgroundColor(BG);
         LinearLayout box=row(true);box.setPadding(dp(20),dp(16),dp(20),dp(20));
@@ -666,22 +687,27 @@ public class Main extends Activity {
     void questSettings(){
         if(!systemLink("systemux://settings",null))toast("Open Quick Settings from the Quest menu.");
     }
+    void rustDesk(){
+        if(browser!=null||updateDialog!=null)return;
+        closePage();
+        hideKeyboard();
+        root.setVisibility(View.INVISIBLE);
+        page=new RustDeskPanel(this);
+        workspace.addView(page);
+        appear(page,10);
+    }
     void menu(){
-        List<String> actions=new ArrayList<>(Arrays.asList(modeName(),"Download Storage","Android settings",
-            "SIMPL3 settings","Join our Discord","Refresh library","Quest settings"));
-        if(full())actions.add("Recenter view");
-        new AlertDialog.Builder(this).setItems(actions.toArray(new String[0]),(d,i)->{
-            switch(i){
-                case 0:toggleFull();break;
-                case 1:select(5);break;
-                case 2:systemSettings();break;
-                case 3:settings();break;
-                case 4:discord();break;
-                case 5:refresh();break;
-                case 6:questSettings();break;
-                case 7:Immersive.resetView();break;
-            }
-        }).show();
+        Map<String,Runnable> actions=new LinkedHashMap<>();
+        actions.put(modeName(),this::toggleFull);
+        if(full())actions.put("Recenter view",()->Immersive.resetView());
+        actions.put("Meta settings",()->QuestControls.show(this));
+        actions.put("Download Storage",()->select(5));
+        actions.put("Android settings",this::systemSettings);
+        actions.put("SIMPL3 settings",this::settings);
+        actions.put("Join our Discord",this::discord);
+        actions.put("Refresh library",this::refresh);
+        String[] items=actions.keySet().toArray(new String[0]);
+        new AlertDialog.Builder(this).setItems(items,(d,i)->actions.get(items[i]).run()).show();
     }
     boolean motion(){return !prefs.getBoolean("still",false)&&android.animation.ValueAnimator.areAnimatorsEnabled();}
     void appear(View v,int offset){
@@ -733,6 +759,7 @@ public class Main extends Activity {
             browser.dispose();
             browser=null;
             workspace.setVisibility(View.VISIBLE);
+            if(page instanceof RustDeskPanel)((RustDeskPanel)page).refreshClient();
         }
     }
     private final Handler alerts=new Handler(Looper.getMainLooper());

@@ -9,13 +9,15 @@ final class SignalBackdrop extends View implements Signal.Ink {
     private final Main host;
     private final Paint paint=new Paint(Paint.ANTI_ALIAS_FLAG);
     private final char[] letter=new char[1];
-    private final boolean animate;
+    private final boolean animate,remote;
     private long started;
     private boolean visible;
     private Canvas surface;
 
-    SignalBackdrop(Main host){
+    SignalBackdrop(Main host){this(host,false);}
+    SignalBackdrop(Main host,boolean remote){
         super(host);
+        this.remote=remote;
         this.host=host;
         animate=host.motion();
         setBackgroundColor(host.BG);
@@ -44,7 +46,8 @@ final class SignalBackdrop extends View implements Signal.Ink {
             phase=seconds<1.45f ? .12f+.355f*Signal.ease(seconds/1.45f)
                 : .585f-.11f*(float)Math.cos((seconds-1.45f)*.55);
         }
-        float cy=Math.max(0,h-host.dp(64))*.5f;
+        float cy=remote?host.dp(119):Math.max(0,h-host.dp(64))*.5f;
+        if(remote)scale=Math.min(scale,host.dp(2));
         canvas.save();
         canvas.translate(w*.5f,cy);
         canvas.scale(scale,scale);

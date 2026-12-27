@@ -10,6 +10,8 @@
  <queries>
   <package android:name="com.oculus.vrshell"/>
   <package android:name="com.android.settings"/>
+  <package android:name="com.carriez.flutter_hbb"/>
+  <intent><action android:name="android.media.action.STILL_IMAGE_CAMERA"/></intent>
   <intent><action android:name="android.settings.SETTINGS"/></intent>
   <intent><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent>
   <intent><action android:name="android.intent.action.MAIN"/><category android:name="com.oculus.intent.category.VR"/></intent>

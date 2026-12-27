@@ -2,7 +2,7 @@
 
 A Quest 3 launcher with Home panel and immersive VR modes. This version requires Android 14 (API 34) and targets Horizon OS 69 or later.
 
-[Download the latest signed APK](https://github.com/N0VALID/SIMPL3-VR/releases/latest) · v0.6.0
+[Download the latest signed APK](https://github.com/N0VALID/SIMPL3-VR/releases/latest) · v0.6.1
 The APK has been compiled and signature-checked. On-headset testing is pending.
 
 ## First install
@@ -18,11 +18,11 @@ Open **Menu → Enter immersive VR** to switch to a curved library in a dark sce
 
 If the VR library fails to appear, the launcher attempts to return to the Home panel after 20 seconds of active VR startup. If the app stops entirely, reopen the Home panel. **Menu → SIMPL3 settings → VR startup report** shows the latest startup step and any recorded error or crash category. This information stays on your device.
 
-**Menu → Android settings** looks for the Android Settings app and its available settings activities. If the headset rejects those requests, SIMPL3 offers a separate button for **Quest settings**. You can also open Quest settings directly from Menu. **SIMPL3 settings** controls the launcher itself.
+**Menu → Android settings** looks for the Android Settings app and its available settings activities. If the headset rejects those requests, SIMPL3 offers a separate button for **Quest settings**. You can also open Quest settings from **Menu → Meta settings**. **SIMPL3 settings** controls the launcher itself.
 
 ## Library controls
 
-- The clock uses your headset’s time format. The battery icon beside it shows the headset charge and a bolt while charging. Open the browser directly below Menu.
+- The clock uses your headset’s time format. The battery icon beside it shows the headset charge and a bolt while charging. Tap the battery for Meta settings. Browser and RustDesk sit together below Menu.
 - Tap **Set weather** under the clock, search for a city and select the matching result. Tap the temperature for conditions, °C or °F, refresh, or to change or remove your city. An asterisk marks a saved reading awaiting an update.
 - **Menu → SIMPL3 settings → Return to SIMPL3 after closing a game** is off by default. Turn it on to leave the library behind a compatible app you launch from SIMPL3. Games with their own [Android task](https://developer.android.com/guide/components/activities/tasks-and-back-stack) can still exit to Quest Home. This setting cannot detect games opened elsewhere.
 - SIMPL3 messages wrap inside the app and stay longer for longer text. Tap a message to dismiss it. Horizon OS controls system notifications.
@@ -32,6 +32,26 @@ If the VR library fails to appear, the launcher attempts to return to the Home p
 - Search by name or package in the selected section. Tap the sort button to cycle through alphabetical, reverse and last opened.
 - Tap a star to save a favorite. Open details to move a title between Games and Apps if Android's category is missing or inaccurate.
 - Recent tracks launches through this panel. Settings has compact cards, a startup animation switch and update checks. Tap the intro to skip.
+
+## Use your computer from Quest
+
+Select **RustDesk** beside Browser. SIMPL3 shows its animated startup design behind the connection panel. Reduce motion in SIMPL3 settings keeps the background still.
+
+1. Open RustDesk on your computer and find its ID.
+2. If RustDesk is missing on Quest, select **Get RustDesk**. On the [official release page](https://github.com/rustdesk/rustdesk/releases/latest), choose **Android** in the **AArch64 (ARM64)** row. Install that APK with your Quest installer.
+3. Return to the panel. Enter your computer’s numeric ID and press **Connect**. Approve the request on your computer. Only approve connections you initiate.
+4. For custom IDs or older versions, select **Open RustDesk** and connect from the client. If the headset blocks launching from immersive mode, try the Home panel.
+
+SIMPL3 passes the ID and an approval request directly to RustDesk. SIMPL3 does not save the ID or ask for passwords. RustDesk runs the desktop session in its own app. See [RustDesk’s Android guide](https://rustdesk.com/docs/en/client/android/) for mouse and touch controls.
+
+## Meta settings and capture
+
+Tap the **battery** beside the clock or select **Menu → Meta settings**.
+
+- **Media volume** adjusts the headset media stream where available. The volume buttons still work if Quest manages the level.
+- **SIMPL3 brightness** requests a brightness level for this window. **Reset** follows the system again. Quest can ignore app brightness requests. For headset-wide brightness and audio, press Meta and select the time and battery in [Navigator’s Quick controls](https://www.meta.com/help/quest/133727602066940/).
+- **Open Quest settings** opens the system settings. **View captures** opens the Media tab in Files.
+- **Camera** tries the system camera and shows the controller guide if it’s unavailable. For [native recording](https://developers.meta.com/vr/resources/playtest-feedback-best-practices/), hold Meta and long-press the right trigger. Repeat to stop. For a screenshot, hold Meta and tap the right trigger. SIMPL3 does not record your screen.
 
 ## Appearance
 
