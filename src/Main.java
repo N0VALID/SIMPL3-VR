@@ -61,6 +61,7 @@ public class Main extends Activity {
     protected void onSaveInstanceState(Bundle out){
         super.onSaveInstanceState(out);
         out.putBoolean("themeSwitch",switching);
+        if(switching)out.putString("offered",offeredTag);
         out.putInt("section",section);
         out.putString("query",search.getText().toString());
     }
@@ -71,7 +72,7 @@ public class Main extends Activity {
     TextView order,status;
     ScrollView scroll;
     int section,sort,scan;
-    boolean checking,checked;
+    boolean checking;
     String[] sections={"Library","Games","Apps","Favorites","Recent","Download Storage"};
     String[] sorts={"A – Z","Z – A","Last opened"};
     List<Entry> library=new ArrayList<>();
@@ -161,16 +162,14 @@ public class Main extends Activity {
         select(state==null?0:state.getInt("section",0));
         if(state!=null){
             search.setText(state.getString("query",""));
-            if(state.getBoolean("themeSwitch"))settings();
+            if(state.getBoolean("themeSwitch")){offeredTag=state.getString("offered");settings();}
         }
         if(state==null && !getIntent().getBooleanExtra("transition",false) && prefs.getBoolean("intro",true)) Intro.show(stage);
     }
     protected void onResume(){
         super.onResume(); if(browser!=null)browser.web.onResume(); refresh();
-        if(!checked && prefs.getBoolean("updates",true) &&
-          System.currentTimeMillis()-prefs.getLong("check",0)>21600000L){
-            checked=true; check(false);
-        }
+        foreground=true;
+        check(false);
     }
     void refresh(){
         int token=++scan;
@@ -379,18 +378,25 @@ public class Main extends Activity {
           }).setNegativeButton("Cancel",null).show();
     }
     void settings(){
-        LinearLayout box=panel("SETTINGS    /    v0.4.0");
+        LinearLayout box=panel("SETTINGS    /    v0.4.1");
         themePicker(box);
         add(box,button(modeName(),false,this::toggleFull),-1,50,0);
         String[] keys={"compact","intro","updates","quick","still"};
-        String[] labels={"Compact library cards","Play startup intro","Check GitHub on opening",
+        String[] labels={"Compact library cards","Play startup intro","Automatic update alerts",
             "Quick launch   •   Hold a card for details","Reduce motion"};
         for(int i=0;i<keys.length;i++){
             String key=keys[i]; Switch toggle=new Switch(this);
             toggle.setText(labels[i]);toggle.setTextSize(16);toggle.setTextColor(WHITE);
             toggle.setPadding(dp(16),0,dp(16),0);toggle.setBackground(shape(PANEL,14));
             toggle.setChecked(prefs.getBoolean(key,i==1||i==2));
-            toggle.setOnCheckedChangeListener((v,b)->{prefs.edit().putBoolean(key,b).apply();render();});
+            toggle.setOnCheckedChangeListener((v,b)->{
+                prefs.edit().putBoolean(key,b).apply();
+                if(key.equals("updates")){
+                    alerts.removeCallbacks(poll);
+                    if(b){offeredTag=null;check(false);}
+                }
+                render();
+            });
             add(box,toggle,-1,57,0);
         }
         add(box,button("Check for updates",true,()->check(true)),-1,52,0);
@@ -555,27 +561,65 @@ public class Main extends Activity {
     void closeBrowser(){
         if(browser!=null){stage.removeView(browser);browser.dispose();browser=null;}
     }
-    protected void onDestroy(){closeBrowser();super.onDestroy();}
-    protected void onPause(){if(browser!=null)browser.web.onPause();super.onPause();}
+    private final Handler alerts=new Handler(Looper.getMainLooper());
+    private final Runnable poll=()->check(false);
+    private boolean foreground,manualRequested;
+    private AlertDialog updateDialog;
+    private String offeredTag;
+    private boolean automatic(){return prefs.getBoolean("updates",true);}
+    private void schedule(boolean retry){
+        alerts.removeCallbacks(poll);
+        if(foreground && automatic())alerts.postDelayed(poll,retry?120000L:900000L);
+    }
+    protected void onDestroy(){
+        alerts.removeCallbacks(poll);
+        if(updateDialog!=null)updateDialog.dismiss();
+        closeBrowser();super.onDestroy();
+    }
+    protected void onPause(){
+        foreground=false;
+        alerts.removeCallbacks(poll);
+        if(browser!=null)browser.web.onPause();
+        super.onPause();
+    }
+    protected void onStop(){
+        super.onStop();
+        if(!isChangingConfigurations() && updateDialog==null)offeredTag=null;
+    }
     void check(boolean manual){
-        if(checking||receiving){if(manual)toast("Update in progress…");return;}
+        if(!foreground || (!manual&&!automatic()))return;
+        if(receiving||updateDialog!=null){
+            if(manual)toast("Update in progress…");
+            schedule(false);return;
+        }
+        manualRequested|=manual;
+        if(checking)return;
         checking=true;
+        alerts.removeCallbacks(poll);
         new Thread(()->{
             try{
                 Updates result=Updates.latest();
-                runOnUiThread(()->{
-                    checking=false;
-                    if(isFinishing()||isDestroyed())return;
-                    prefs.edit().putLong("check",System.currentTimeMillis()).apply();
-                    if(result==null){if(manual)toast("You're up to date.");return;}
-                    if(!manual&&!prefs.getBoolean("updates",true))return;
-                    new AlertDialog.Builder(this).setTitle("New update available")
-                      .setMessage("SIMPL3 VR "+result.tag)
-                      .setNegativeButton("Later",null)
-                      .setPositiveButton("Download",(d,i)->receive(result)).show();
-                });
-            }catch(Exception error){runOnUiThread(()->{checking=false;if(manual)toast("Couldn't check GitHub. Try again later.");});}
-        }).start();
+                runOnUiThread(()->finishCheck(result,false));
+            }catch(Exception error){runOnUiThread(()->finishCheck(null,true));}
+        },"SIMPL3 release check").start();
+    }
+    private void finishCheck(Updates release,boolean failed){
+        checking=false;
+        boolean manual=manualRequested;
+        manualRequested=false;
+        if(!foreground||isFinishing()||isDestroyed())return;
+        schedule(failed);
+        if(!manual&&!automatic())return;
+        if(failed){if(manual)toast("Couldn't check GitHub. Try again later.");return;}
+        if(release==null){if(manual)toast("You're up to date.");return;}
+        if(updateDialog!=null||receiving||(!manual&&release.tag.equals(offeredTag)))return;
+        offeredTag=release.tag;
+        updateDialog=new AlertDialog.Builder(this).setTitle("New update available")
+            .setMessage("SIMPL3 VR "+release.tag)
+            .setNegativeButton("Later",null)
+            .setPositiveButton("Download",(d,i)->receive(release))
+            .setOnDismissListener(d->updateDialog=null).create();
+        updateDialog.show();
     }
     void receive(Updates release){
         if(receiving)return;

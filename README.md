@@ -2,7 +2,7 @@
 
 A Quest 3 launcher with Home panel and immersive VR modes. This version requires Android 14 (API 34) and targets Horizon OS 69 or later.
 
-[Download the latest signed APK](https://github.com/N0VALID/SIMPL3-VR/releases/latest) · v0.4.0
+[Download the latest signed APK](https://github.com/N0VALID/SIMPL3-VR/releases/latest) · v0.4.1
 The APK has been compiled and signature-checked. On-headset testing is pending.
 
 ## First install
@@ -43,9 +43,9 @@ Use Menu → Download Storage → Save file to select a document through a compa
 
 ## Updates and privacy
 
-Library data stays on the headset. With checks enabled, the app contacts the public GitHub Releases API on opening, at most once per process and with six hours between successful automatic checks. No library data is sent. Manual checks are available in Settings.
+Library data stays on the headset. Automatic update alerts are on by default. The launcher checks GitHub on opening or resuming and every 15 minutes while active. Failed checks retry after two minutes while active. A newer release opens the Download / Later dialog automatically. Later suppresses repeated prompts for that version until you leave and reopen the launcher. You can disable alerts in Menu → SIMPL3 settings. No library data is sent. Manual checks are available in Settings.
 
-A newer stable [release](https://github.com/N0VALID/SIMPL3-VR/releases) such as `v0.4.1` prompts you to download the versioned APK. SIMPL3 VR checks the GitHub asset digest, package ID, version and signing certificate before saving to Downloads. Keep the app running while the download completes. Use your headset APK installer to finish the update. The direct downloader is available from v0.3.0 onward.
+A newer stable [release](https://github.com/N0VALID/SIMPL3-VR/releases) such as `v0.4.2` prompts you to download the versioned APK. SIMPL3 VR checks the GitHub asset digest, package ID, version and signing certificate before saving to Downloads. Keep the app running while the download completes. Use your headset APK installer to finish the update. The direct downloader is available from v0.3.0 onward.
 
 ## Build on Windows
 
