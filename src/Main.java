@@ -165,12 +165,33 @@ public class Main extends Activity {
         search=new EditText(this);
         search.setHint("Search library"); search.setHintTextColor(DIM); search.setTextColor(WHITE);
         search.setSingleLine(); search.setTextSize(16); search.setBackground(shape(PANEL,16));
-        search.setPadding(dp(16),0,dp(12),0);
-        add(header,search,0,50,1);
+        search.setPaddingRelative(dp(14),0,dp(12),0);
+        search.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH);
+        search.setOnEditorActionListener((v,action,key)->{
+            if(action!=android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH)return false;
+            hideKeyboard();
+            return true;
+        });
+        ControlIcon.attach(this,search,"Search");
+        FrameLayout field=new FrameLayout(this);
+        field.addView(search,-1,-1);
+        TextView clear=label("×",22,DIM);
+        clear.setGravity(Gravity.CENTER);
+        clear.setContentDescription("Clear search");
+        clear.setVisibility(View.GONE);
+        clear.setOnClickListener(v->search.setText(""));
+        react(clear);
+        field.addView(clear,new FrameLayout.LayoutParams(dp(48),-1,Gravity.END));
+        add(header,field,0,50,1);
         notifications=new NoticeCenter(this);
         add(header,notifications,50,50,0);
-        TextView more=button("Menu  ☰",false,this::menu);
-        add(header,more,106,50,0);
+        TextView more=button("•••",false,this::menu);
+        more.setPadding(0,0,0,0);
+        more.setTextSize(20);
+        more.setLetterSpacing(.08f);
+        more.setContentDescription("Quick tools");
+        more.setTooltipText("Quick tools");
+        add(header,more,50,50,0);
         add(root,header,-1,-2,0);
         // Reflow the controls instead of squeezing the library tabs off a narrow panel.
         LinearLayout nav=new LinearLayout(this){
@@ -188,31 +209,39 @@ public class Main extends Activity {
         HorizontalScrollView strip=new HorizontalScrollView(this);strip.addView(tabs);
         strip.setHorizontalScrollBarEnabled(false);
         add(nav,strip,0,-2,1);
-        LinearLayout tools=row(false);
+        LinearLayout utilitiesRow=row(false);
         status=label("",13,DIM);
-        add(tools,status,-2,44,0);
+        add(utilitiesRow,status,-2,44,0);
         order=button(sorts[sort]+" ↓",false,()->{
             sort=(sort+1)%3;prefs.edit().putInt("sort",sort).apply();
             order.setText(sorts[sort]+" ↓"); render();appear(body,7);
         });
         order.setBackground(null);order.setTextColor(DIM);
-        add(tools,order,-2,46,0);
-        TextView desktopKey=button("RustDesk",false,this::rustDesk);
-        desktopKey.setTextColor(ACCENT);
-        add(tools,desktopKey,106,46,0);
+        add(utilitiesRow,order,-2,46,0);
         TextView webKey=button("Browser",false,()->browse(null));
         webKey.setTextColor(ACCENT);
-        add(tools,webKey,106,46,0);
+        ControlIcon.attach(this,webKey,"Browser");
+        webKey.setCompoundDrawablePadding(dp(5));
+        webKey.setPadding(dp(6),0,dp(6),0);
+        add(utilitiesRow,webKey,108,46,0);
         HorizontalScrollView utilities=new HorizontalScrollView(this);
         utilities.setHorizontalScrollBarEnabled(false);
-        utilities.addView(tools);
+        utilities.addView(utilitiesRow);
         nav.addView(utilities,-2,-2);
         add(root,nav,-1,-2,0);
         View divider=new View(this);divider.setBackgroundColor(PANEL);add(root,divider,-1,1,0);
         scroll=new ScrollView(this); body=row(true); scroll.addView(body);
         add(root,scroll,-1,0,1);
         search.addTextChangedListener(new TextWatcher(){
-            public void afterTextChanged(Editable e){render();}
+            public void afterTextChanged(Editable e){
+                boolean show=e.length()>0;
+                if(show!=(clear.getVisibility()==View.VISIBLE)){
+                    clear.setVisibility(show?View.VISIBLE:View.GONE);
+                    search.setPaddingRelative(dp(14),0,dp(show?48:12),0);
+                    if(show)appear(clear,3);
+                }
+                render();
+            }
             public void beforeTextChanged(CharSequence s,int a,int b,int c){}
             public void onTextChanged(CharSequence s,int a,int b,int c){}
         });
@@ -314,7 +343,19 @@ public class Main extends Activity {
             add(tabs,button("‹  Library",false,()->select(0)),-2,46,0);
             add(tabs,label("Download Storage",16,WHITE),-2,46,0);
         }
-        render();appear(body,10);
+        render();
+        revealRows(body,0);
+    }
+    void revealRows(LinearLayout group,int start){
+        if(!motion())return;
+        // Animate only the first screenful. Searching and scrolling stay immediate.
+        for(int i=start;i<Math.min(group.getChildCount(),start+6);i++){
+            View row=group.getChildAt(i);
+            row.setAlpha(.42f);
+            row.setTranslationY(dp(9));
+            row.animate().translationY(0).alpha(1).setStartDelay((i-start)*22L)
+                .setDuration(185).setInterpolator(new android.view.animation.DecelerateInterpolator()).start();
+        }
     }
     void render(){
         body.removeAllViews(); scroll.scrollTo(0,0);
@@ -333,7 +374,7 @@ public class Main extends Activity {
             }
             return (sort==1?-1:1)*a.name.compareToIgnoreCase(b.name);
         });
-        status.setText(String.valueOf(shown.size()));
+        status.setText(shown.size()+(shown.size()==1?" title":" titles"));
 
         if(shown.isEmpty()){
             String hint=!q.isEmpty()?"No matches. Try another title.":section==3?"Tap ☆ on a title to save it here.":section==4?"Apps you open here will appear in Recent.":"No titles here. Open a title to change its category.";
@@ -396,9 +437,11 @@ public class Main extends Activity {
         }
     }
     void launch(Entry e){
-        if(browser!=null||updateDialog!=null)return;
+        if(browser!=null||updateDialog!=null||tools!=null)return;
         if(e.id.equals(ANDROID_SETTINGS)){
-            if(!external(new Intent(e.intent)))systemSettings();
+            // Quest may accept a launch request without ever displaying Settings.
+            // Use the same App info entry point from both the card and Quick tools.
+            systemSettings(e.intent);
             return;
         }
         boolean returnHome=prefs.getBoolean("returnHome",false);
@@ -428,6 +471,7 @@ public class Main extends Activity {
     }
     public void onBackPressed(){
         if(updateDialog!=null)dismissUpdate();
+        else if(tools!=null)closeTools();
         else if(browser!=null)browser.back();
         else if(page!=null)closePage();
         else if(section!=0)select(0);
@@ -444,10 +488,7 @@ public class Main extends Activity {
         add(nav,button("‹  Back",false,()->{closePage();appear(root,6);}),-2,48,0);
         add(nav,label("    "+title,17,ACCENT),0,-2,1);
         add(box,nav,-1,-2,0);
-        if(!prefs.getBoolean("still",false)){
-            page.setTranslationY(dp(16));page.setAlpha(0);
-            page.animate().translationY(0).alpha(1).setDuration(190).start();
-        }
+        appear(page,12);
         return box;
     }
     LinearLayout banner(){
@@ -459,7 +500,7 @@ public class Main extends Activity {
         return hero;
     }
     void details(Entry e){
-        if(browser!=null||updateDialog!=null)return;
+        if(browser!=null||updateDialog!=null||tools!=null)return;
         LinearLayout box=panel("SIMPL3 VR    /    "+(e.game()?"GAMES":"APPS"));
         LinearLayout hero=banner();
         add(hero,artwork(e,86),86,86,0);
@@ -693,11 +734,46 @@ public class Main extends Activity {
     }
     static final String ANDROID_SETTINGS="com.android.settings";
     void systemSettings(){
+        systemSettings(null);
+    }
+    private void systemSettings(Intent launcher){
+        LinearLayout box=panel("SYSTEM");
+        boolean narrow=getResources().getConfiguration().screenWidthDp<580;
+        LinearLayout hero=banner();
+        if(narrow)hero.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout copy=row(true);
+        TextView title=label("Android settings",23,WHITE);
+        ControlIcon.attach(this,title,"Android");
+        add(copy,title,-1,-2,0);
+        TextView hint=label("In App info, choose Open if it’s available. You can also try opening Settings here.",15,DIM);
+        hint.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        hint.setLineSpacing(dp(3),1);
+        add(copy,hint,-1,-2,0);
+        add(hero,copy,narrow?-1:0,-2,narrow?0:1);
+        add(hero,button("Open",true,()->openAndroidDirect(hint,launcher)),narrow?-1:138,54,0);
+        add(box,hero,-1,-2,0);
+        LinearLayout actions=row(narrow);
+        add(actions,button("App info",false,()->{
+            if(!androidAppInfo()&&!systemLink("systemux://settings","/applications?package="+ANDROID_SETTINGS))
+                hint.setText("This headset didn’t open App info. Try Open for Android settings.");
+        }),narrow?-1:0,52,narrow?0:1);
+        add(actions,button("Quest settings",false,this::questSettings),narrow?-1:0,52,narrow?0:1);
+        add(box,actions,-1,-2,0);
+        // Only launch during this tap. Returning to SIMPL3 must not reopen App info.
+        if(!androidAppInfo())hint.setText("App info didn’t open. Select Open to try Android settings directly.");
+    }
+    private boolean androidAppInfo(){
+        return external(new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+            Uri.fromParts("package",ANDROID_SETTINGS,null)).setPackage(ANDROID_SETTINGS));
+    }
+    private void openAndroidDirect(TextView hint,Intent launcher){
         PackageManager pm=getPackageManager();
         // An unscoped ACTION_SETTINGS can silently send people to Quest Settings.
         // Use only launch activities the Android Settings package exposes.
         Intent settings=new Intent(android.provider.Settings.ACTION_SETTINGS).setPackage(ANDROID_SETTINGS);
         try{
+            if(launcher!=null&&launcher.getComponent()!=null&&
+                ANDROID_SETTINGS.equals(launcher.getComponent().getPackageName())&&external(new Intent(launcher)))return;
             Intent launch=pm.getLaunchIntentForPackage(ANDROID_SETTINGS);
             if(launch!=null&&external(launch))return;
             for(ResolveInfo match:pm.queryIntentActivities(settings,0)){
@@ -710,10 +786,7 @@ public class Main extends Activity {
             // Package visibility can differ from intent availability.
         }
         if(external(settings))return;
-        new AlertDialog.Builder(this).setTitle("Android settings unavailable")
-            .setMessage("This headset didn’t open Android Settings. You can open Quest Settings instead.")
-            .setPositiveButton("Quest settings",(d,i)->questSettings())
-            .setNegativeButton("Close",null).show();
+        hint.setText("This headset didn’t allow a direct launch. Try App info and look for Open.");
     }
     private boolean openAndroidSettings(ActivityInfo a,Intent settings){
         return a!=null&&ANDROID_SETTINGS.equals(a.packageName)&&a.exported&&a.enabled&&
@@ -724,7 +797,7 @@ public class Main extends Activity {
         if(!systemLink("systemux://settings",null))toast("Open Quick Settings from the Quest menu.");
     }
     void rustDesk(){
-        if(browser!=null||updateDialog!=null)return;
+        if(browser!=null||updateDialog!=null||tools!=null)return;
         closePage();
         hideKeyboard();
         root.setVisibility(View.INVISIBLE);
@@ -732,18 +805,18 @@ public class Main extends Activity {
         workspace.addView(page);
         appear(page,10);
     }
+    ToolSheet tools;
     void menu(){
-        Map<String,Runnable> actions=new LinkedHashMap<>();
-        actions.put(modeName(),this::toggleFull);
-        if(full())actions.put("Recenter view",()->Immersive.resetView());
-        actions.put("Meta settings",()->QuestControls.show(this));
-        actions.put("Download Storage",()->select(5));
-        actions.put("Android settings",this::systemSettings);
-        actions.put("SIMPL3 settings",this::settings);
-        actions.put("Join our Discord",this::discord);
-        actions.put("Refresh library",this::refresh);
-        String[] items=actions.keySet().toArray(new String[0]);
-        new AlertDialog.Builder(this).setItems(items,(d,i)->actions.get(items[i]).run()).show();
+        if(browser!=null||updateDialog!=null||tools!=null||page!=null)return;
+        hideKeyboard();
+        clearNotice.run();
+        tools=new ToolSheet(this);
+        tools.open();
+    }
+    void closeTools(){
+        if(tools==null)return;
+        tools.close();
+        tools=null;
     }
     boolean motion(){return !prefs.getBoolean("still",false)&&android.animation.ValueAnimator.areAnimatorsEnabled();}
     void appear(View v,int offset){
@@ -754,14 +827,14 @@ public class Main extends Activity {
             .setInterpolator(new android.view.animation.DecelerateInterpolator()).start();
     }
     void react(View v){
-        if(!motion())return;
         v.setOnHoverListener((target,event)->{
+            if(!motion())return false;
             float scale=event.getActionMasked()==MotionEvent.ACTION_HOVER_EXIT?1f:1.018f;
             target.animate().scaleX(scale).scaleY(scale).setDuration(125).start();return false;
         });
         v.setOnTouchListener((target,event)->{
             int action=event.getActionMasked();
-            if(action==MotionEvent.ACTION_MOVE)return false;
+            if(action==MotionEvent.ACTION_MOVE||!motion())return false;
             float scale=action==MotionEvent.ACTION_DOWN?.96f:1f;
             target.animate().scaleX(scale).scaleY(scale).setDuration(95).start();return false;
         });
@@ -773,7 +846,7 @@ public class Main extends Activity {
             .hideSoftInputFromWindow(stage.getWindowToken(),0);
     }
     void browse(String url){
-        if(updateDialog!=null)return;
+        if(updateDialog!=null||tools!=null)return;
         try{
             if(browser==null){
                 hideKeyboard();
@@ -819,6 +892,7 @@ public class Main extends Activity {
         alerts.removeCallbacks(poll);
         alerts.removeCallbacks(clearNotice);
         dismissUpdate();
+        closeTools();
         closeBrowser();super.onDestroy();
     }
     protected void onPause(){
@@ -879,6 +953,7 @@ public class Main extends Activity {
     // Render inside the panel so the notice also appears on Quest's embedded display.
     private TextView showUpdate(String title,String detail,View extra,String cancel,String action,Runnable accept){
         dismissUpdate();
+        closeTools();
         clearNotice.run();
         hideKeyboard();
         ViewGroup content=windows==null?workspace:windows;

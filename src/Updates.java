@@ -8,7 +8,7 @@ import org.json.JSONException;
 import org.json.JSONObject;
 
 final class Updates {
-    static final String VERSION="0.7.0";
+    static final String VERSION="0.8.0";
     static final String RELEASES="https://github.com/N0VALID/SIMPL3-VR/releases/";
     static final String REPO=RELEASES+"download/";
     static final String API="https://api.github.com/repos/N0VALID/SIMPL3-VR/releases/latest";

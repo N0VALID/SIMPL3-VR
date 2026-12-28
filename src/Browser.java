@@ -1,9 +1,12 @@
 package io.github.n0valid.simpl3vr;
 
 import android.app.*;
+import android.animation.ValueAnimator;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.graphics.Bitmap;
+import android.graphics.Canvas;
+import android.graphics.Paint;
 import android.net.Uri;
 import android.os.Environment;
 import android.text.*;
@@ -72,6 +75,51 @@ final class Browser extends LinearLayout {
             desktop=a.prefs.getBoolean("desktop",true);
         }
     }
+    // Move only the selection mark. Captions, close buttons and live pages keep
+    // their actual positions, even when the user rapidly changes direction.
+    private final class TabRail extends LinearLayout {
+        private final Paint ink=new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final ValueAnimator slide=new ValueAnimator();
+        private float center=Float.NaN,target=Float.NaN;
+        TabRail(Main a){
+            super(a);
+            setOrientation(HORIZONTAL);
+            setGravity(Gravity.CENTER_VERTICAL);
+            ink.setColor(a.ACCENT);
+            ink.setStrokeWidth(a.dp(2));
+            ink.setStrokeCap(Paint.Cap.ROUND);
+            slide.setDuration(165);
+            slide.setInterpolator(new android.view.animation.DecelerateInterpolator());
+            slide.addUpdateListener(v->{center=(float)v.getAnimatedValue();invalidate();});
+        }
+        @Override protected void onLayout(boolean changed,int l,int t,int r,int b){
+            super.onLayout(changed,l,t,r,b);
+            View chip=getChildAt(tabs.indexOf(active));
+            if(chip==null)return;
+            float next=(chip.getLeft()+chip.getRight())*.5f;
+            if(next==target)return;
+            slide.cancel();
+            target=next;
+            if(Float.isNaN(center)||!host.motion()){
+                center=target;
+                invalidate();
+                return;
+            }
+            slide.setFloatValues(center,target);
+            slide.start();
+        }
+        @Override protected void dispatchDraw(Canvas canvas){
+            super.dispatchDraw(canvas);
+            if(Float.isNaN(center))return;
+            float y=getHeight()-host.dp(6);
+            canvas.drawLine(center-host.dp(13),y,center+host.dp(13),y,ink);
+        }
+        @Override protected void onDetachedFromWindow(){
+            slide.cancel();
+            center=target=Float.NaN;
+            super.onDetachedFromWindow();
+        }
+    }
     Browser(Main a){
         super(a);host=a;setOrientation(VERTICAL);setBackgroundColor(a.BG);
         // Consume taps on gutters and empty areas instead of falling through to the launcher.
@@ -79,7 +127,7 @@ final class Browser extends LinearLayout {
         setPadding(a.dp(6),a.dp(4),a.dp(6),0);
         LinearLayout pages=a.row(false);
         tabStrip=new HorizontalScrollView(a);
-        tabRow=a.row(false);
+        tabRow=new TabRail(a);
         tabStrip.addView(tabRow);
         tabStrip.setHorizontalScrollBarEnabled(false);
         pages.addView(tabStrip,new LayoutParams(0,-2,1));
@@ -265,6 +313,13 @@ final class Browser extends LinearLayout {
         select(tab);
         if(url!=null)open(url);
     }
+    private void showStart(){
+        start.animate().cancel();
+        start.setVisibility(VISIBLE);
+        boolean reveal=host.motion()&&isAttachedToWindow();
+        start.setAlpha(reveal?.65f:1f);
+        if(reveal)start.animate().alpha(1f).setDuration(150).start();
+    }
     void select(Tab tab){
         if(closed||!tabs.contains(tab)||active==tab)return;
         if(active!=null){
@@ -274,9 +329,8 @@ final class Browser extends LinearLayout {
         active=tab;web=tab.view;
         if(tab.home){
             web.onPause();
-            start.setVisibility(VISIBLE);
+            showStart();
             address.clearFocus();address.setText("");
-            host.appear(start,8);
         }else showPage();
         showUrl(web.getUrl());showProgress();drawTabs();
     }
@@ -396,6 +450,8 @@ final class Browser extends LinearLayout {
         active.home=false;
         if(active.caption!=null)active.caption.setText(active.title);
         ((InputMethodManager)host.getSystemService(Context.INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(address.getWindowToken(),0);
+        start.animate().cancel();
+        start.setAlpha(1f);
         start.setVisibility(GONE);web.setVisibility(VISIBLE);web.onResume();
         web.requestFocus();address.clearFocus();
     }
@@ -404,7 +460,7 @@ final class Browser extends LinearLayout {
         active.home=true;
         active.caption.setText("New tab");
         web.stopLoading();web.onPause();web.setVisibility(GONE);
-        start.setVisibility(VISIBLE);host.appear(start,8);
+        showStart();
         progress.setVisibility(INVISIBLE);address.clearFocus();address.setText("");showUrl(null);
     }
     void forward(){
@@ -461,6 +517,7 @@ final class Browser extends LinearLayout {
     void dispose(){
         if(closed)return;
         closed=true;
+        start.animate().cancel();
         active=null;
         recentlyClosed=null;
         for(Tab tab:tabs)destroy(tab,false);

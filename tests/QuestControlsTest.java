@@ -1,6 +1,5 @@
 package io.github.n0valid.simpl3vr;
 
-import android.app.AlertDialog;
 import android.content.*;
 import android.media.AudioManager;
 import android.provider.Settings;
@@ -11,7 +10,6 @@ import org.junit.runner.RunWith;
 import org.robolectric.*;
 import org.robolectric.android.controller.ActivityController;
 import org.robolectric.annotation.Config;
-import org.robolectric.shadows.ShadowAlertDialog;
 import static io.github.n0valid.simpl3vr.LauncherTest.find;
 import static org.junit.Assert.*;
 
@@ -56,20 +54,12 @@ public class QuestControlsTest {
         assertTrue(battery.performClick());
         assertNotNull(slider(app.page,"Media volume"));
         app.onBackPressed();
-        assertTrue(find(app.root,"Menu  ☰").performClick());
-        AlertDialog menu=ShadowAlertDialog.getLatestAlertDialog();
-        ListView options=menu.getListView();
-        for(int i=0;i<options.getCount();i++){
-            if("Meta settings".equals(options.getItemAtPosition(i))){
-                Shadows.shadowOf(menu).clickOnItem(i);
-                Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
-                assertNotNull(slider(app.page,"SIMPL3 brightness"));
-                assertNull(find(app.page,"Camera"));
-                assertNotNull(find(app.page,"View captures"));
-                return;
-            }
-        }
-        fail("Missing Meta settings");
+        assertTrue(find(app.root,"•••").performClick());
+        assertTrue(find(app.tools,"Meta settings").performClick());
+        assertNull(app.tools);
+        assertNotNull(slider(app.page,"SIMPL3 brightness"));
+        assertNull(find(app.page,"Camera"));
+        assertNotNull(find(app.page,"View captures"));
     }
 
     @Test public void settingsAndCapturesUseDocumentedSystemDestinations(){

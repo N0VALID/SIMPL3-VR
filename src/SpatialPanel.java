@@ -10,7 +10,7 @@ public final class SpatialPanel extends Main {
         });
     }
     @Override public void onBackPressed(){
-        if(updateDialog==null && browser==null && page==null && section==0)toggleFull();
+        if(updateDialog==null && tools==null && browser==null && page==null && section==0)toggleFull();
         else super.onBackPressed();
     }
 }

@@ -1,6 +1,5 @@
 package io.github.n0valid.simpl3vr;
 
-import android.app.AlertDialog;
 import android.content.*;
 import android.graphics.Rect;
 import android.graphics.drawable.ColorDrawable;
@@ -14,14 +13,13 @@ import org.junit.runner.RunWith;
 import org.robolectric.*;
 import org.robolectric.annotation.Config;
 import org.robolectric.android.controller.ActivityController;
-import org.robolectric.shadows.ShadowAlertDialog;
 import static org.junit.Assert.*;
 import static io.github.n0valid.simpl3vr.LauncherTest.find;
 
 @RunWith(RobolectricTestRunner.class)
 @Config(sdk=34, qualifiers="w960dp-h600dp-land")
 public class LauncherInteractionsTest {
-    static final Updates NEXT=new Updates("v0.7.1","SIMPL3-VR-v0.7.1.apk","","",31000000);
+    static final Updates NEXT=new Updates("v0.8.1","SIMPL3-VR-v0.8.1.apk","","",31000000);
     public static class Fixture extends Main {
         final ArrayList<Intent> requests=new ArrayList<>();
         int checks;
@@ -176,25 +174,88 @@ public class LauncherInteractionsTest {
         assertTrue((normal.getFlags()&Intent.FLAG_ACTIVITY_NEW_TASK)!=0);
         assertNotNull(app.page);
     }
+    @Test public void searchCanBeClearedWithoutChangingTheSelectedSection(){
+        start(false);
+        app.select(1);
+        View clear=find(app.root,"×");
+        assertFalse(clear.isShown());
+        app.search.setText("Unmatched");
+        layout(960);
+        assertTrue(clear.isShown());
+        assertEquals("Clear search",clear.getContentDescription());
+        assertNull(find(app.body,"Sample game"));
+        tap(location(clear));
+        assertFalse(clear.isShown());
+        assertEquals(1,app.section);
+        assertNotNull(find(app.body,"Sample game"));
+    }
+    @Test public void toolsReflowAndScrollOnNarrowPanels(){
+        start(false);
+        layout(420);
+        app.menu();
+        layout(420);
+        TextView first=find(app.tools,"RustDesk"),second=find(app.tools,"Download Storage");
+        assertTrue(location(second).top>=location(first).bottom);
+        assertTrue(location(second).right<app.dp(420));
+        assertTrue(((ScrollView)app.tools.getChildAt(0)).canScrollVertically(1));
+        app.onBackPressed();
+        assertNull(app.tools);
+    }
+    @Test public void outsideTapAndBackOnlyDismissTools(){
+        start(false);
+        Rect card=location(((ViewGroup)app.body.getChildAt(0)).getChildAt(0));
+        View dots=find(app.root,"•••");
+        tap(location(dots));layout(960);
+        assertNotNull(find(app.tools,"RustDesk"));
+        assertNull(find(app.tools,"Browser"));
+        assertEquals(ViewGroup.FOCUS_BLOCK_DESCENDANTS,app.workspace.getDescendantFocusability());
+        tap(card);
+        assertNull(app.tools);
+        assertNull(app.page);
+        assertEquals(0,app.library.get(0).last());
+        dots.performClick();
+        app.onBackPressed();
+        assertNull(app.tools);
+        assertTrue(app.root.isShown());
+        assertNotEquals(ViewGroup.FOCUS_BLOCK_DESCENDANTS,app.workspace.getDescendantFocusability());
+        tap(card);
+        assertNotNull(app.page);
+    }
+    @Test public void updateReplacesToolsAndReturnsFocusToTheLibrary(){
+        start(false);
+        app.menu();
+        app.check(true);
+        assertNull(app.tools);
+        assertNotNull(app.updateDialog);
+        app.onBackPressed();
+        assertNull(app.updateDialog);
+        assertNotEquals(ViewGroup.FOCUS_BLOCK_DESCENDANTS,app.workspace.getDescendantFocusability());
+        find(app.root,"Browser").performClick();
+        assertNotNull(app.browser);
+        app.menu();
+        assertNull(app.tools);
+    }
     @Test public void androidSettingsNeverSilentlyFallsThroughToQuest(){
         start(false);
         app.systemSettings();
         assertFalse(app.requests.isEmpty());
         for(Intent i:app.requests)assertEquals(Main.ANDROID_SETTINGS,i.getPackage());
-        AlertDialog error=ShadowAlertDialog.getLatestAlertDialog();
-        assertTrue(error.isShowing());
+        assertNotNull(find(app.page,"Open"));
         app.available=true;
-        error.getButton(DialogInterface.BUTTON_POSITIVE).performClick();
+        find(app.page,"Quest settings").performClick();
         Shadows.shadowOf(Looper.getMainLooper()).idle();
         assertEquals("systemux://settings",app.requests.get(app.requests.size()-1).getDataString());
     }
-    @Test public void settingsCardUsesItsRealLauncherComponent(){
+    @Test public void settingsCardOffersAppInfoAndPreservesItsRealLauncherComponent(){
         start(false);
         app.available=true;
         Main.Entry settings=app.library.get(0);
         settings.id=Main.ANDROID_SETTINGS;
         settings.intent=new Intent(Intent.ACTION_MAIN).setClassName(settings.id,"com.android.settings.Settings");
         app.launch(settings);
-        assertEquals(settings.intent.getComponent(),app.requests.get(0).getComponent());
+        assertEquals(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,app.requests.get(0).getAction());
+        assertEquals("package:"+settings.id,app.requests.get(0).getDataString());
+        assertTrue(find(app.page,"Open").performClick());
+        assertEquals(settings.intent.getComponent(),app.requests.get(1).getComponent());
     }
 }

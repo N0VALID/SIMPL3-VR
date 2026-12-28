@@ -1,5 +1,6 @@
 package io.github.n0valid.simpl3vr;
 
+import android.animation.ValueAnimator;
 import android.content.SharedPreferences;
 import android.graphics.*;
 import android.graphics.drawable.*;
@@ -16,6 +17,9 @@ final class NoticeCenter extends View {
     private final SharedPreferences prefs;
     private final Paint brush=new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Path outline=new Path();
+    private final ValueAnimator ring=ValueAnimator.ofFloat(0,-10,7,-3,0);
+    private int count;
+    private float angle;
     private final SharedPreferences.OnSharedPreferenceChangeListener observer=(p,key)->{
         if(key==null||NEW.equals(key))updateBadge();
     };
@@ -27,6 +31,9 @@ final class NoticeCenter extends View {
         setTooltipText("Notifications");
         setOnClickListener(v->open());
         host.react(this);
+        ring.setDuration(320);
+        ring.setInterpolator(new android.view.animation.LinearInterpolator());
+        ring.addUpdateListener(v->{angle=(float)v.getAnimatedValue();invalidate();});
         outline.moveTo(15,31);outline.lineTo(35,31);
         outline.cubicTo(30,26,36,16,25,15);
         outline.cubicTo(14,16,20,26,15,31);
@@ -39,11 +46,19 @@ final class NoticeCenter extends View {
     }
     @Override protected void onDetachedFromWindow(){
         prefs.unregisterOnSharedPreferenceChangeListener(observer);
+        ring.cancel();
+        angle=0;
         super.onDetachedFromWindow();
     }
     int unread(){return prefs.getInt(NEW,0);}
     void updateBadge(){
-        setContentDescription("Notifications, "+unread()+" unread");
+        int next=unread();
+        boolean incoming=next>count;
+        count=next;
+        setContentDescription("Notifications, "+count+" unread");
+        ring.cancel();
+        angle=0;
+        if(incoming&&isShown()&&!quiet()&&host.motion())ring.start();
         invalidate();
     }
     @Override protected void onDraw(Canvas canvas){
@@ -51,9 +66,14 @@ final class NoticeCenter extends View {
         canvas.save();canvas.scale(getWidth()/50f,getHeight()/50f);
         brush.setColor(host.WHITE);brush.setStyle(Paint.Style.STROKE);brush.setStrokeWidth(2);
         brush.setStrokeCap(Paint.Cap.ROUND);brush.setStrokeJoin(Paint.Join.ROUND);
+        canvas.save();
+        canvas.rotate(angle,25,14);
         canvas.drawPath(outline,brush);
-        int n=unread();
+        canvas.restore();
+        int n=count;
         if(n>0){
+            float scale=1f+Math.abs(angle)*.009f;
+            canvas.scale(scale,scale,37,12);
             brush.setStyle(Paint.Style.FILL);brush.setColor(host.PANEL);
             canvas.drawCircle(37,12,11,brush);
             brush.setColor(host.ACCENT);canvas.drawCircle(37,12,9,brush);
@@ -78,11 +98,6 @@ final class NoticeCenter extends View {
             if(item!=null)updated.put(item);
         }
         prefs.edit().putString(LOG,updated.toString()).putInt(NEW,Math.min(LIMIT,unread()+1)).apply();
-        if(isShown()&&host.motion()){
-            animate().cancel();setScaleX(.9f);setScaleY(.9f);
-            animate().scaleX(1).scaleY(1).setDuration(280)
-                .setInterpolator(new android.view.animation.OvershootInterpolator()).start();
-        }
     }
     static String badge(String type){
         if(type.equals("Downloads"))return "↓";
@@ -113,6 +128,7 @@ final class NoticeCenter extends View {
         LinearLayout feed=host.row(true);
         box.addView(feed,-1,-2);
         Runnable empty=()->{
+            for(int i=0;i<feed.getChildCount();i++)feed.getChildAt(i).animate().cancel();
             feed.removeAllViews();
             clear.setVisibility(GONE);
             count.setText("All caught up");
@@ -121,12 +137,14 @@ final class NoticeCenter extends View {
             message.setGravity(Gravity.CENTER);
             message.setPadding(host.dp(20),host.dp(50),host.dp(20),host.dp(50));
             host.add(feed,message,-1,-2,0);
+            if(host.motion())host.appear(message,4);
         };
         clear.setOnClickListener(v->{
             prefs.edit().remove(LOG).putInt(NEW,0).apply();
             empty.run();
         });
         if(list.length()==0){empty.run();return;}
+        boolean reveal=host.motion();
         for(int i=0;i<list.length();i++){
             JSONArray item=list.optJSONArray(i);
             if(item==null)continue;
@@ -151,7 +169,13 @@ final class NoticeCenter extends View {
             host.add(text,host.label(item.optString(2),16,host.WHITE),-1,-2,0);
             host.add(row,text,0,-2,1);
             host.add(feed,row,-1,-2,0);
+            // Limit the stagger to the first screenful, even for a full history.
+            if(reveal&&i<6){
+                row.setAlpha(.48f);
+                row.setTranslationY(host.dp(6));
+                row.animate().alpha(1f).translationY(0).setDuration(155).setStartDelay(i*22L)
+                    .setInterpolator(new android.view.animation.DecelerateInterpolator()).start();
+            }
         }
-        host.appear(feed,7);
     }
 }

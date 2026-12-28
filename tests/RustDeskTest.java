@@ -63,7 +63,9 @@ public class RustDeskTest {
     }
     RustDeskPanel openPanel(){
         assertNotNull(find(app.root,"Browser"));
-        click(app.root,"RustDesk");
+        click(app.root,"•••");
+        click(app.tools,"RustDesk");
+        assertNull(app.tools);
         assertTrue(app.page instanceof RustDeskPanel);
         assertTrue(app.page.isShown());
         assertFalse(app.root.isShown());

@@ -76,9 +76,11 @@ public class LauncherTest {
         assertNotNull(find(app.page,"Alpha"));
     }
     @Test public void browserShortcutAndFavoritesSurviveReopening(){
-        TextView menu=find(app.root,"Menu  ☰"),shortcut=find(app.root,"Browser");
+        TextView menu=find(app.root,"•••"),shortcut=find(app.root,"Browser");
         assertNotNull(menu);assertNotNull(shortcut);
-        assertEquals(menu.getLayoutParams().width,shortcut.getLayoutParams().width);
+        assertTrue(menu.getLayoutParams().width<shortcut.getLayoutParams().width);
+        assertEquals("Quick tools",menu.getContentDescription());
+        assertNull(find(app.root,"RustDesk"));
         ViewGroup brand=(ViewGroup)find(app.root,"SIMPL3 VR").getParent();
         ViewGroup time=(ViewGroup)brand.getChildAt(1);
         assertTrue(time.getChildAt(0) instanceof TextClock);
